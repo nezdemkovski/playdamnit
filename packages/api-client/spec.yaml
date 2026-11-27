@@ -4067,10 +4067,10 @@ paths:
         - name: steamid
           in: query
           required: true
-          description: SteamID64
-          schema:
-            type: string
-            pattern: "^\\d{17}$"
+          description: >
+            The Steam profile as typed in the app's settings: a SteamID64, the profile's link
+            or its custom name (steamcommunity.com/id/<name>)
+          schema: { type: string, minLength: 1, maxLength: 200 }
         - name: X-Steam-Key
           in: header
           required: true
@@ -4122,7 +4122,10 @@ paths:
         - name: steamid
           in: query
           required: true
-          schema: { type: string, pattern: "^\\d{17}$" }
+          description: >
+            The Steam profile as typed in the app's settings: a SteamID64, the profile's link
+            or its custom name (steamcommunity.com/id/<name>)
+          schema: { type: string, minLength: 1, maxLength: 200 }
         - name: X-Steam-Key
           in: header
           required: true
@@ -4167,7 +4170,10 @@ paths:
         - name: steamid
           in: query
           required: true
-          schema: { type: string, pattern: "^\\d{17}$" }
+          description: >
+            The Steam profile as typed in the app's settings: a SteamID64, the profile's link
+            or its custom name (steamcommunity.com/id/<name>)
+          schema: { type: string, minLength: 1, maxLength: 200 }
         - name: X-Steam-Key
           in: header
           required: true
@@ -4217,7 +4223,10 @@ paths:
         - name: steamid
           in: query
           required: true
-          schema: { type: string, pattern: "^\\d{17}$" }
+          description: >
+            The Steam profile as typed in the app's settings: a SteamID64, the profile's link
+            or its custom name (steamcommunity.com/id/<name>)
+          schema: { type: string, minLength: 1, maxLength: 200 }
         - name: X-Steam-Key
           in: header
           required: true

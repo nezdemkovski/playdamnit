@@ -1,6 +1,7 @@
 import { Elysia, t } from "elysia";
 
 import { catalogFacts } from "@/modules/busybar/catalog";
+import { steamIdOf } from "@/modules/busybar/profileId";
 import { steamIdQuery, steamKeyOf } from "@/modules/busybar/request";
 import { BusybarSteamSales } from "@/modules/busybar/sales";
 import { clientKey, createRateLimiter } from "@/utils/rateLimit";
@@ -12,12 +13,13 @@ const salesLimiter = createRateLimiter({ limit: 20, windowMs: 10 * 60_000 });
 export const getBusybarSteamSales = new Elysia().get(
   "/busybar/steam/sales",
   { query: t.Object(steamIdQuery) },
-  ({ query, request, server }) => {
+  async ({ query, request, server }) => {
     const apiKey = steamKeyOf(request);
-    salesLimiter.check(`${clientKey({ request, server })}:${query.steamid}`);
+    salesLimiter.check(`${clientKey({ request, server })}:${query.steamid.trim().toLowerCase()}`);
+    const steamId = await steamIdOf(apiKey, query.steamid);
     // Cloudflare's guess of the bar's country, for prices when the Steam profile hides its own; two letters or nothing
     const cf = request.headers.get("cf-ipcountry")?.toUpperCase() ?? "";
     const fromCountry = /^[A-Z]{2}$/.test(cf) && cf !== "XX" && cf !== "T1" ? cf : null;
-    return BusybarSteamSales.sales(apiKey, query.steamid, catalogFacts, fromCountry);
+    return BusybarSteamSales.sales(apiKey, steamId, catalogFacts, fromCountry);
   },
 );
