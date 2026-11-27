@@ -213,7 +213,16 @@ export interface BusybarFriends {
   private: boolean;
 }
 
-export interface BusybarGame {
+/** What is happening on one Steam account now: everything the bar's Now tab shows */
+export interface BusybarNow {
+  presence: BusybarPresence;
+  /** The game running now */
+  game: (BusybarGame & { name: string; since: number }) | null;
+  /** The game played last, while none runs; null when Steam knows none (or keeps the library private) */
+  last: { name: string; at: number } | null;
+}
+
+interface BusybarGame {
   appId: number;
   /** Steam's 32×32 icon as XPM2 14×14, with contrast and colour given back; null outside the library */
   icon: string | null;
@@ -276,7 +285,7 @@ export const sortFriends = (friends: FriendSummary[]): FriendSummary[] =>
         RANK[a.p] - RANK[b.p] || (a.f.personaname ?? "").localeCompare(b.f.personaname ?? ""),
     )
     .map(({ f }) => f);
-const presenceOf = (f: FriendSummary): BusybarPresence =>
+const presenceOf = (f: { personastate?: number; gameid?: string }): BusybarPresence =>
   f.gameid ? "play" : (PRESENCE[f.personastate ?? 0] ?? "online");
 
 const askFriends = async (apiKey: string, steamId: string): Promise<BusybarFriends> => {
@@ -382,14 +391,102 @@ const askGame = async (apiKey: string, steamId: string, appId: number): Promise<
   };
 };
 
+/** How often Steam is asked about a player's status: a bar asks every minute, a retry hits the cache */
+const STATUS_TTL_MS = 20_000;
+/** The library (for the game played last) is large: asked at most this often, and only while no game runs */
+const LAST_TTL_MS = 10 * 60_000;
+
+interface PlayerStatus {
+  personastate?: number;
+  gameid?: string;
+  gameextrainfo?: string;
+}
+
+const statusMemo = memo<PlayerStatus>(() => STATUS_TTL_MS);
+const lastMemo = memo<BusybarNow["last"]>(() => LAST_TTL_MS);
+/**
+ * Games seen running, per key and SteamID: Steam tells which game runs but not since when, so a session starts
+ * when it is first seen here. One that ended is the game played last until Steam's library says otherwise.
+ */
+const sessions = new Map<string, { appId: number; name: string; since: number }>();
+const ended = new Map<string, { name: string; at: number }>();
+
+const askStatus = async (apiKey: string, steamId: string): Promise<PlayerStatus> => {
+  const summary = await steamGet<{ response: { players: PlayerStatus[] } }>(
+    apiKey,
+    "/ISteamUser/GetPlayerSummaries/v2/",
+    { steamids: steamId },
+  );
+  const player = summary.response.players[0];
+  if (!player) throw new NotFoundError("No such Steam profile");
+  return player;
+};
+
+/** The game with the latest last-played time in the library; null for a private or empty library */
+const askLast = async (apiKey: string, steamId: string): Promise<BusybarNow["last"]> => {
+  const owned = await steamGet<{
+    response: { games?: { appid: number; name?: string; rtime_last_played?: number }[] };
+  }>(apiKey, "/IPlayerService/GetOwnedGames/v1/", {
+    steamid: steamId,
+    include_appinfo: "1",
+    include_played_free_games: "1",
+  });
+  return latestPlayed(owned.response.games ?? []);
+};
+
+export const latestPlayed = (
+  games: { appid: number; name?: string; rtime_last_played?: number }[],
+): BusybarNow["last"] => {
+  let last: BusybarNow["last"] = null;
+  for (const g of games) {
+    const at = g.rtime_last_played ?? 0;
+    if (at > 0 && (!last || at > last.at)) last = { name: g.name ?? `App ${g.appid}`, at };
+  }
+  return last;
+};
+
+const askNow = async (apiKey: string, steamId: string): Promise<BusybarNow> => {
+  const key = cacheKey(apiKey, steamId);
+  const player = await statusMemo(key, () => askStatus(apiKey, steamId));
+  const now = Math.floor(Date.now() / 1000);
+  const appId = player.gameid ? Number(player.gameid) : null;
+
+  if (appId) {
+    let session = sessions.get(key);
+    if (session?.appId !== appId) {
+      session = { appId, name: player.gameextrainfo ?? `App ${appId}`, since: now };
+      remember(sessions, key, session);
+    }
+    const game = await gameMemo(`${key}:${appId}`, () => askGame(apiKey, steamId, appId));
+    return {
+      presence: "play",
+      game: { ...game, name: session.name, since: session.since },
+      last: null,
+    };
+  }
+
+  const session = sessions.get(key);
+  if (session) {
+    sessions.delete(key);
+    remember(ended, key, { name: session.name, at: now });
+  }
+  const fromLibrary = await lastMemo(key, () => askLast(apiKey, steamId));
+  const justEnded = ended.get(key) ?? null;
+  return {
+    presence: presenceOf(player),
+    game: null,
+    last: justEnded && (!fromLibrary || justEnded.at >= fromLibrary.at) ? justEnded : fromLibrary,
+  };
+};
+
 export abstract class BusybarSteamLive {
   /** Friends who are not offline, with their game and avatar */
   static friends(apiKey: string, steamId: string): Promise<BusybarFriends> {
     return friendsMemo(cacheKey(apiKey, steamId), () => askFriends(apiKey, steamId));
   }
 
-  /** One game for one player: its icon and achievements */
-  static game(apiKey: string, steamId: string, appId: number): Promise<BusybarGame> {
-    return gameMemo(`${cacheKey(apiKey, steamId)}:${appId}`, () => askGame(apiKey, steamId, appId));
+  /** Your status, the game running with its icon and achievements, or the game played last */
+  static now(apiKey: string, steamId: string): Promise<BusybarNow> {
+    return askNow(apiKey, steamId);
   }
 }

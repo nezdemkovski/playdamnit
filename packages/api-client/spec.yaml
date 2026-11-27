@@ -168,20 +168,40 @@ components:
         inGame: { type: integer }
         private: { type: boolean, description: The friends list is private }
 
-    BusybarSteamGame:
+    BusybarSteamNow:
       type: object
-      required: [appId, icon, achievements]
+      required: [presence, game, last]
       properties:
-        appId: { type: integer }
-        icon: { type: string, nullable: true, description: "XPM2 14x14; null outside the library" }
-        achievements:
+        presence: { type: string, enum: [play, online, busy, away, offline] }
+        game:
           type: object
           nullable: true
-          required: [done, total, last]
+          description: The game running now
+          required: [appId, name, since, icon, achievements]
           properties:
-            done: { type: integer }
-            total: { type: integer }
-            last: { type: string, nullable: true, description: The name of the latest one unlocked }
+            appId: { type: integer }
+            name: { type: string }
+            since:
+              { type: integer, description: "Unix seconds, when this server first saw it running" }
+            icon:
+              { type: string, nullable: true, description: "XPM2 14x14; null outside the library" }
+            achievements:
+              type: object
+              nullable: true
+              required: [done, total, last]
+              properties:
+                done: { type: integer }
+                total: { type: integer }
+                last:
+                  { type: string, nullable: true, description: The name of the latest one unlocked }
+        last:
+          type: object
+          nullable: true
+          description: "While no game runs, the game played last; null for a private or empty library"
+          required: [name, at]
+          properties:
+            name: { type: string }
+            at: { type: integer, description: Unix seconds }
 
     BadRequestErrorResponse:
       description: 400 Bad request
@@ -4090,37 +4110,35 @@ paths:
         "503":
           description: Steam did not answer
 
-  /api/busybar/steam/game:
+  /api/busybar/steam/now:
     get:
-      operationId: getApiBusybarSteamGame
+      operationId: getApiBusybarSteamNow
       tags:
         - Busybar
-      summary: One game for the BUSY Bar app "Steam Now"
+      summary: What the caller is doing on Steam, for the BUSY Bar app "Steam Now"
       description: >
-        The game's Steam icon as XPM2 14x14 and the caller's achievements in it, with the latest by
-        name. Asked with the caller's own key in X-Steam-Key, never stored or logged. Cached for two minutes;
-        30 requests per 10 minutes per client and SteamID.
+        The caller's status; the game running with since when (the first time this server saw it),
+        its Steam icon as XPM2 14x14 and the achievements with the latest by name; or, while no game
+        runs, the game played last by the library's last-played times. Asked with the caller's own key
+        in X-Steam-Key, never stored or logged. Status cached for 20 seconds, the library for 10
+        minutes; 40 requests per 10 minutes per client and SteamID.
       parameters:
         - name: steamid
           in: query
           required: true
           schema: { type: string, pattern: "^\\d{17}$" }
-        - name: appid
-          in: query
-          required: true
-          schema: { type: integer, minimum: 1 }
         - name: X-Steam-Key
           in: header
           required: true
           schema: { type: string }
       responses:
         "200":
-          description: The game
+          description: Now
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/BusybarSteamGame" }
+              schema: { $ref: "#/components/schemas/BusybarSteamNow" }
         "400":
-          description: Missing or malformed SteamID, app id or key
+          description: Missing or malformed SteamID or key
           content:
             application/json:
               schema: { $ref: "#/components/schemas/BadRequestErrorResponse" }
@@ -4129,6 +4147,11 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ForbiddenErrorResponse" }
+        "404":
+          description: No such Steam profile
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotFoundErrorResponse" }
         "429":
           description: Rate limited
           content:

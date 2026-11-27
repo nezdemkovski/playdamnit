@@ -383,25 +383,113 @@ describe("BusybarSteamLive", () => {
       await BusybarSteamLive.friends(KEY, "76561190000000102").catch((e: unknown) => e),
     ).toBeInstanceOf(ForbiddenError);
   });
+});
 
-  test("game: icon and the latest achievement by name, nothing else", async () => {
-    globalThis.fetch = live() as unknown as typeof fetch;
-    const game = await BusybarSteamLive.game(KEY, "76561190000000103", 1086940);
-    expect(Object.keys(game)).toEqual(["appId", "icon", "achievements"]);
-    expect(game.appId).toBe(1086940);
-    expect(game.icon?.startsWith("! XPM2\n14 14 ")).toBe(true);
-    expect(game.achievements).toEqual({ done: 2, total: 3, last: "Latest" });
+describe("BusybarSteamLive.now", () => {
+  const realFetch = globalThis.fetch;
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+    setSystemTime();
+  });
+  const KEY = "0123456789ABCDEF0123456789ABCDEF";
+
+  /** A fake Steam where you play `playing` (or nothing) and the library has two games played before */
+  const you = (state: { playing: { id: string; name: string } | null }, overrides = {}) =>
+    live({
+      GetPlayerSummaries: () =>
+        json({
+          response: {
+            players: [
+              state.playing
+                ? { personastate: 1, gameid: state.playing.id, gameextrainfo: state.playing.name }
+                : { personastate: 3 },
+            ],
+          },
+        }),
+      GetOwnedGames: () =>
+        json({
+          response: {
+            games: [
+              { appid: 1, name: "Old", rtime_last_played: 1_000, img_icon_url: "abc" },
+              { appid: 2, name: "Recent", rtime_last_played: 5_000, img_icon_url: "abc" },
+              { appid: 3, name: "Never", rtime_last_played: 0 },
+            ],
+          },
+        }),
+      ...overrides,
+    }) as unknown as typeof fetch;
+
+  test("in a game: the game with its icon, achievements and since when", async () => {
+    setSystemTime(new Date("2026-01-01T00:00:00Z"));
+    globalThis.fetch = you({ playing: { id: "1086940", name: "Baldur's Gate 3" } });
+    const now = await BusybarSteamLive.now(KEY, "76561190000000201");
+    expect(now.presence).toBe("play");
+    expect(now.last).toBeNull();
+    expect(now.game).toMatchObject({
+      appId: 1086940,
+      name: "Baldur's Gate 3",
+      since: 1767225600,
+      achievements: { done: 2, total: 3, last: "Latest" },
+    });
+    expect(now.game?.icon?.startsWith("! XPM2\n14 14 ")).toBe(true);
+
+    // a minute later the same session goes on: it still started at the first look
+    setSystemTime(new Date("2026-01-01T00:01:00Z"));
+    expect((await BusybarSteamLive.now(KEY, "76561190000000201")).game?.since).toBe(1767225600);
+  });
+
+  test("not in a game: the game played last by Steam's library, not by playtime", async () => {
+    globalThis.fetch = you({ playing: null });
+    expect(await BusybarSteamLive.now(KEY, "76561190000000202")).toEqual({
+      presence: "away",
+      game: null,
+      last: { name: "Recent", at: 5_000 },
+    });
+  });
+
+  test("a game that just ended is the last one, before the library knows", async () => {
+    const state: { playing: { id: string; name: string } | null } = {
+      playing: { id: "570", name: "Dota 2" },
+    };
+    setSystemTime(new Date("2026-01-01T00:00:00Z"));
+    globalThis.fetch = you(state);
+    await BusybarSteamLive.now(KEY, "76561190000000203");
+    state.playing = null;
+    setSystemTime(new Date("2026-01-01T00:01:00Z")); // past the status cache
+    expect((await BusybarSteamLive.now(KEY, "76561190000000203")).last).toEqual({
+      name: "Dota 2",
+      at: 1767225660,
+    });
+  });
+
+  test("a private library has no last game, and that is not an error", async () => {
+    globalThis.fetch = you({ playing: null }, { GetOwnedGames: () => json({ response: {} }) });
+    expect((await BusybarSteamLive.now(KEY, "76561190000000204")).last).toBeNull();
   });
 
   test("a game without achievements or outside the library still answers", async () => {
-    globalThis.fetch = live({
-      GetOwnedGames: () => json({ response: {} }),
-      GetPlayerAchievements: () => new Response("Requested app has no stats", { status: 400 }),
-    }) as unknown as typeof fetch;
-    expect(await BusybarSteamLive.game(KEY, "76561190000000104", 570)).toEqual({
+    globalThis.fetch = you(
+      { playing: { id: "570", name: "Dota 2" } },
+      {
+        GetOwnedGames: () => json({ response: {} }),
+        GetPlayerAchievements: () => new Response("Requested app has no stats", { status: 400 }),
+      },
+    );
+    expect((await BusybarSteamLive.now(KEY, "76561190000000205")).game).toEqual({
       appId: 570,
+      name: "Dota 2",
+      since: expect.any(Number),
       icon: null,
       achievements: null,
     });
+  });
+
+  test("an unknown SteamID is a 404", async () => {
+    globalThis.fetch = live({
+      GetPlayerSummaries: () => json({ response: { players: [] } }),
+    }) as unknown as typeof fetch;
+    expect(
+      await BusybarSteamLive.now(KEY, "76561190000000206").catch((e: unknown) => e),
+    ).toBeInstanceOf(NotFoundError);
   });
 });
