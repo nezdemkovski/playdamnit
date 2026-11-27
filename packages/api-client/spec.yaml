@@ -208,7 +208,7 @@ components:
               game: { type: string, nullable: true }
               gameId: { type: integer, nullable: true }
               avatar: { type: string, nullable: true, description: XPM2 16x16 }
-        online: { type: integer, description: Friends not offline, also those past the first 12 }
+        online: { type: integer, description: "Friends not offline, also those past the first 12" }
         inGame: { type: integer }
         private: { type: boolean, description: The friends list is private }
         updatedAt: { type: integer }
