@@ -13,9 +13,9 @@ const ITEMS_PER_CALL = 100;
 /** Lines of a card's summary at most: about a minute of turning the wheel; it ends on a whole sentence */
 const SUMMARY_LINES_MAX = 16;
 
-// The bar's layout: a list screen's lines run 50 px beside the picture; a card's lines run 66 px, the whole width
+// The bar's layout: a list screen's lines run 49 px beside the picture; a card's lines run 66 px, the whole width
 // but for the arrows on the right
-const LIST_W = 50;
+const LIST_W = 49;
 const CARD_W = 66;
 
 export interface CatalogFacts {
@@ -100,7 +100,8 @@ export const asciiPrice = (formatted: string): string => {
 
 /** The price beside the discount on a list screen; the currency goes when both would not fit */
 export const priceBeside = (discount: string, price: string): string => {
-  const room = LIST_W - textWidth(discount, "small") - 3;
+  // the discount and its price belong together: 2 px apart
+  const room = LIST_W - textWidth(discount, "small") - 2;
   return textWidth(price, "small") <= room ? price : price.replace(/\s*[A-Z]{3}$/, "");
 };
 
