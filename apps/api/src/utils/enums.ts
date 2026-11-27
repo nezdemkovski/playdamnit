@@ -175,6 +175,7 @@ export enum LogNamespace {
   PgBoss = "pg-boss",
   PgNotify = "pg-notify",
   SteamSync = "steam-sync",
+  Busybar = "busybar",
 }
 
 /** pg-boss cron schedules of the jobs the API runs itself */

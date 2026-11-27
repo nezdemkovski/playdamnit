@@ -1,9 +1,9 @@
-import { afterEach, describe, expect, mock, test } from "bun:test";
+import { afterEach, describe, expect, mock, setSystemTime, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
 import { BusybarService, summarizeLibrary } from "@/modules/busybar/service";
 import { decodeJpeg, MAX_XPM_COLORS, resize, toXpm } from "@/modules/busybar/xpm";
-import { ForbiddenError, NotFoundError } from "@/utils/errors";
+import { ForbiddenError, NotFoundError, ServiceUnavailableError } from "@/utils/errors";
 
 // 32×32 baseline JPEG in four solid quadrants: red, green / blue, white
 const AVATAR = new Uint8Array(
@@ -76,7 +76,8 @@ describe("summarizeLibrary", () => {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-const steam = (overrides: Record<string, () => Response> = {}) =>
+/** A fake Steam; `avatar` names the profile's avatar file, so tests do not share the avatar cache */
+const steam = (overrides: Record<string, () => Response> = {}, avatar = "a.jpg") =>
   mock(async (input: string | URL | Request) => {
     const url = new URL(String(input));
     for (const [path, answer] of Object.entries(overrides))
@@ -89,7 +90,7 @@ const steam = (overrides: Record<string, () => Response> = {}) =>
             {
               personaname: "tester",
               timecreated: 1666983831,
-              avatar: "https://avatars.example/a.jpg",
+              avatar: `https://avatars.example/${avatar}`,
             },
           ],
         },
@@ -140,6 +141,99 @@ describe("BusybarService.steamProfile", () => {
     const calls = fetchMock.mock.calls.length;
     await BusybarService.steamProfile(KEY, "76561190000000001");
     expect(fetchMock.mock.calls.length).toBe(calls);
+  });
+
+  test("a failed avatar is asked again after minutes, not an hour", async () => {
+    const start = new Date("2026-01-01T00:00:00Z");
+    setSystemTime(start);
+    try {
+      let avatarDown = true;
+      const fetchMock = steam(
+        {
+          "down.jpg": () =>
+            avatarDown ? new Response("down", { status: 503 }) : new Response(AVATAR),
+        },
+        "down.jpg",
+      );
+      globalThis.fetch = fetchMock as unknown as typeof fetch;
+      const id = "76561190000000006";
+      expect((await BusybarService.steamProfile(KEY, id)).avatar).toBeNull();
+
+      avatarDown = false;
+      setSystemTime(new Date(start.getTime() + 60_000));
+      expect((await BusybarService.steamProfile(KEY, id)).avatar).toBeNull(); // still cached
+
+      setSystemTime(new Date(start.getTime() + 6 * 60_000));
+      expect((await BusybarService.steamProfile(KEY, id)).avatar).not.toBeNull();
+    } finally {
+      setSystemTime();
+    }
+  });
+
+  test("two requests at once ask Steam once", async () => {
+    const fetchMock = steam({}, "same.jpg");
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    const id = "76561190000000007";
+    const [a, b] = await Promise.all([
+      BusybarService.steamProfile(KEY, id),
+      BusybarService.steamProfile(KEY, id),
+    ]);
+    expect(a).toBe(b);
+    // four Steam calls and one avatar
+    expect(fetchMock.mock.calls.length).toBe(5);
+  });
+
+  test("a failed request is not kept: the next one asks again", async () => {
+    let down = true;
+    globalThis.fetch = steam({
+      GetBadges: () => (down ? new Response("busy", { status: 502 }) : json({ response: {} })),
+    }) as unknown as typeof fetch;
+    const id = "76561190000000008";
+    expect(await BusybarService.steamProfile(KEY, id).catch((e: unknown) => e)).toBeInstanceOf(
+      ServiceUnavailableError,
+    );
+    down = false;
+    expect((await BusybarService.steamProfile(KEY, id)).name).toBe("tester");
+  });
+
+  test("an avatar read before survives a failed download", async () => {
+    const start = new Date("2026-01-01T00:00:00Z");
+    setSystemTime(start);
+    try {
+      let avatarDown = false;
+      globalThis.fetch = steam(
+        {
+          "known.jpg": () =>
+            avatarDown ? new Response("down", { status: 503 }) : new Response(AVATAR),
+        },
+        "known.jpg",
+      ) as unknown as typeof fetch;
+      expect((await BusybarService.steamProfile(KEY, "76561190000000009")).avatar).not.toBeNull();
+      avatarDown = true;
+      // another profile with the same picture, or the same one after its cache expired
+      expect((await BusybarService.steamProfile(KEY, "76561190000000010")).avatar).not.toBeNull();
+    } finally {
+      setSystemTime();
+    }
+  });
+
+  test("no games in two weeks is zero, not unknown", async () => {
+    globalThis.fetch = steam({
+      GetRecentlyPlayedGames: () => json({ response: { total_count: 0 } }),
+    }) as unknown as typeof fetch;
+    expect((await BusybarService.steamProfile(KEY, "76561190000000011")).recent).toEqual({
+      minutes: 0,
+      games: 0,
+    });
+  });
+
+  test("Steam's 400 for a non-profile SteamID is a 404", async () => {
+    globalThis.fetch = steam({
+      GetOwnedGames: () => new Response("Bad Request", { status: 400 }),
+    }) as unknown as typeof fetch;
+    expect(
+      await BusybarService.steamProfile(KEY, "76561190000000012").catch((e: unknown) => e),
+    ).toBeInstanceOf(NotFoundError);
   });
 
   test("a private library is null, not an error", async () => {

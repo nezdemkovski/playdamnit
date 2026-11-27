@@ -17,7 +17,7 @@ export const getBusybarSteamProfile = new Elysia().get(
   { query: t.Object({ steamid: t.String({ pattern: STEAM_ID.source }) }) },
   ({ query, request, server }) => {
     // Checked by hand: a schema error would echo the value, and the value is a secret
-    const apiKey = request.headers.get(HttpHeader.SteamKey) ?? "";
+    const apiKey = (request.headers.get(HttpHeader.SteamKey) ?? "").trim();
     if (!STEAM_KEY.test(apiKey)) throw new BadRequestError("A Steam Web API key is required");
     profileLimiter.check(`${clientKey({ request, server })}:${query.steamid}`);
     return BusybarService.steamProfile(apiKey, query.steamid);
