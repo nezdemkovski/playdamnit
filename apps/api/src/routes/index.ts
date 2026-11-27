@@ -44,6 +44,8 @@ import { listRoutes } from "./lists";
 import { postIgdbWebhook } from "./webhooks/igdb/POST";
 
 import { getBusybarSteamProfile } from "./busybar/steam/profile/GET";
+import { getBusybarSteamFriends } from "./busybar/steam/friends/GET";
+import { getBusybarSteamGame } from "./busybar/steam/game/GET";
 
 export const routes = new Elysia()
   .use(productRoutes)
@@ -90,4 +92,6 @@ export const routes = new Elysia()
 
   .use(postIgdbWebhook)
 
-  .use(getBusybarSteamProfile);
+  .use(getBusybarSteamProfile)
+  .use(getBusybarSteamFriends)
+  .use(getBusybarSteamGame);

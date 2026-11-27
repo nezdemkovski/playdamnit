@@ -192,6 +192,52 @@ components:
           type: integer
           description: When Steam was asked, Unix seconds
 
+    BusybarSteamFriends:
+      type: object
+      required: [friends, online, inGame, private, updatedAt]
+      properties:
+        friends:
+          type: array
+          items:
+            type: object
+            required: [steamId, name, presence, game, gameId, avatar]
+            properties:
+              steamId: { type: string }
+              name: { type: string }
+              presence: { type: string, enum: [play, online, busy, away, offline] }
+              game: { type: string, nullable: true }
+              gameId: { type: integer, nullable: true }
+              avatar: { type: string, nullable: true, description: XPM2 16x16 }
+        online: { type: integer, description: Friends not offline, also those past the first 12 }
+        inGame: { type: integer }
+        private: { type: boolean, description: The friends list is private }
+        updatedAt: { type: integer }
+
+    BusybarSteamGame:
+      type: object
+      required: [appId, name, minutes, icon, achievements, updatedAt]
+      properties:
+        appId: { type: integer }
+        name: { type: string, nullable: true }
+        minutes:
+          { type: integer, nullable: true, description: Null when the game is not in the library }
+        icon: { type: string, nullable: true, description: XPM2 16x16 }
+        achievements:
+          type: object
+          nullable: true
+          required: [done, total, last]
+          properties:
+            done: { type: integer }
+            total: { type: integer }
+            last:
+              type: object
+              nullable: true
+              required: [name, at]
+              properties:
+                name: { type: string }
+                at: { type: integer, description: Unix seconds }
+        updatedAt: { type: integer }
+
     BadRequestErrorResponse:
       description: 400 Bad request
       type: object
@@ -4047,6 +4093,97 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/NotFoundErrorResponse" }
+        "429":
+          description: Rate limited
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TooManyRequestsErrorResponse" }
+        "503":
+          description: Steam did not answer
+
+  /api/busybar/steam/friends:
+    get:
+      operationId: getApiBusybarSteamFriends
+      tags:
+        - Busybar
+      summary: Steam friends for the BUSY Bar app "Steam Now"
+      description: >
+        The caller's Steam friends who are not offline (in a game first, then online, busy, away), at most
+        12, each with the game and the avatar as XPM2. Asked with the caller's own key in X-Steam-Key, never
+        stored or logged. A private friends list answers with an empty list and private true. Cached for a
+        minute; 30 requests per 10 minutes per client and SteamID.
+      parameters:
+        - name: steamid
+          in: query
+          required: true
+          schema: { type: string, pattern: "^\\d{17}$" }
+        - name: X-Steam-Key
+          in: header
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: The friends
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BusybarSteamFriends" }
+        "400":
+          description: Missing or malformed SteamID or key
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BadRequestErrorResponse" }
+        "403":
+          description: Steam rejected the key
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ForbiddenErrorResponse" }
+        "429":
+          description: Rate limited
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TooManyRequestsErrorResponse" }
+        "503":
+          description: Steam did not answer
+
+  /api/busybar/steam/game:
+    get:
+      operationId: getApiBusybarSteamGame
+      tags:
+        - Busybar
+      summary: One game for the BUSY Bar app "Steam Now"
+      description: >
+        The game's Steam icon as XPM2 16x16, the caller's playtime in it and achievements with the latest by
+        name. Asked with the caller's own key in X-Steam-Key, never stored or logged. Cached for two minutes;
+        30 requests per 10 minutes per client and SteamID.
+      parameters:
+        - name: steamid
+          in: query
+          required: true
+          schema: { type: string, pattern: "^\\d{17}$" }
+        - name: appid
+          in: query
+          required: true
+          schema: { type: integer, minimum: 1 }
+        - name: X-Steam-Key
+          in: header
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: The game
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BusybarSteamGame" }
+        "400":
+          description: Missing or malformed SteamID, app id or key
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BadRequestErrorResponse" }
+        "403":
+          description: Steam rejected the key
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ForbiddenErrorResponse" }
         "429":
           description: Rate limited
           content:

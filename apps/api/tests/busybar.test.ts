@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, mock, setSystemTime, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
-import { BusybarService, summarizeLibrary } from "@/modules/busybar/service";
+import { BusybarService, BusybarSteamLive, summarizeLibrary } from "@/modules/busybar/service";
 import { decodeJpeg, MAX_XPM_COLORS, resize, toXpm } from "@/modules/busybar/xpm";
 import { ForbiddenError, NotFoundError, ServiceUnavailableError } from "@/utils/errors";
 
@@ -272,5 +272,143 @@ describe("BusybarService.steamProfile", () => {
     expect(
       await BusybarService.steamProfile(KEY, "76561190000000005").catch((e: unknown) => e),
     ).toBeInstanceOf(NotFoundError);
+  });
+});
+
+const live = (overrides: Record<string, () => Response> = {}) =>
+  mock(async (input: string | URL | Request) => {
+    const url = new URL(String(input));
+    for (const [path, answer] of Object.entries(overrides))
+      if (url.pathname.includes(path)) return answer();
+    if (url.hostname.startsWith("avatars") || url.hostname.startsWith("media"))
+      return new Response(AVATAR);
+    if (url.pathname.includes("GetFriendList")) {
+      return json({
+        friendslist: {
+          friends: ["1", "2", "3", "4"].map((n) => ({ steamid: `7656119000000000${n}` })),
+        },
+      });
+    }
+    if (url.pathname.includes("GetPlayerSummaries")) {
+      return json({
+        response: {
+          players: [
+            {
+              steamid: "76561190000000001",
+              personaname: "zed",
+              personastate: 1,
+              avatar: "https://avatars.example/f1.jpg",
+            },
+            {
+              steamid: "76561190000000002",
+              personaname: "amy",
+              personastate: 1,
+              gameid: "570",
+              gameextrainfo: "Dota 2",
+              avatar: "https://avatars.example/f2.jpg",
+            },
+            {
+              steamid: "76561190000000003",
+              personaname: "bob",
+              personastate: 0,
+              avatar: "https://avatars.example/f3.jpg",
+            },
+            {
+              steamid: "76561190000000004",
+              personaname: "cat",
+              personastate: 3,
+              avatar: "https://avatars.example/f4.jpg",
+            },
+          ],
+        },
+      });
+    }
+    if (url.pathname.includes("GetOwnedGames")) {
+      return json({
+        response: {
+          games: [
+            {
+              appid: 1086940,
+              name: "Baldur's Gate 3",
+              playtime_forever: 10994,
+              img_icon_url: "abc",
+            },
+          ],
+        },
+      });
+    }
+    if (url.pathname.includes("GetPlayerAchievements")) {
+      return json({
+        playerstats: {
+          gameName: "Baldur's Gate 3",
+          achievements: [
+            { achieved: 1, unlocktime: 100, name: "First" },
+            { achieved: 1, unlocktime: 300, name: "Latest" },
+            { achieved: 0, unlocktime: 0, name: "Not yet" },
+          ],
+        },
+      });
+    }
+    return json({}, 404);
+  });
+
+describe("BusybarSteamLive", () => {
+  const realFetch = globalThis.fetch;
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+  });
+  const KEY = "0123456789ABCDEF0123456789ABCDEF";
+
+  test("friends: in a game first, offline left out, each with an avatar", async () => {
+    globalThis.fetch = live() as unknown as typeof fetch;
+    const answer = await BusybarSteamLive.friends(KEY, "76561190000000100");
+    expect(answer.friends.map((f) => [f.name, f.presence, f.game])).toEqual([
+      ["amy", "play", "Dota 2"],
+      ["zed", "online", null],
+      ["cat", "away", null],
+    ]);
+    expect(answer).toMatchObject({ online: 3, inGame: 1, private: false });
+    expect(answer.friends.every((f) => f.avatar?.startsWith("! XPM2\n16 16 "))).toBe(true);
+  });
+
+  test("a private friends list is empty, not an error", async () => {
+    globalThis.fetch = live({
+      GetFriendList: () => new Response("Unauthorized", { status: 401 }),
+    }) as unknown as typeof fetch;
+    expect(await BusybarSteamLive.friends(KEY, "76561190000000101")).toMatchObject({
+      friends: [],
+      private: true,
+    });
+  });
+
+  test("a rejected key on summaries is still a 403", async () => {
+    globalThis.fetch = live({
+      GetPlayerSummaries: () => new Response("Forbidden", { status: 403 }),
+    }) as unknown as typeof fetch;
+    expect(
+      await BusybarSteamLive.friends(KEY, "76561190000000102").catch((e: unknown) => e),
+    ).toBeInstanceOf(ForbiddenError);
+  });
+
+  test("game: icon, playtime and the latest achievement by name", async () => {
+    globalThis.fetch = live() as unknown as typeof fetch;
+    const game = await BusybarSteamLive.game(KEY, "76561190000000103", 1086940);
+    expect(game).toMatchObject({ appId: 1086940, name: "Baldur's Gate 3", minutes: 10994 });
+    expect(game.icon?.startsWith("! XPM2\n16 16 ")).toBe(true);
+    expect(game.achievements).toEqual({ done: 2, total: 3, last: { name: "Latest", at: 300 } });
+  });
+
+  test("a game without achievements or outside the library still answers", async () => {
+    globalThis.fetch = live({
+      GetOwnedGames: () => json({ response: {} }),
+      GetPlayerAchievements: () => new Response("Requested app has no stats", { status: 400 }),
+    }) as unknown as typeof fetch;
+    expect(await BusybarSteamLive.game(KEY, "76561190000000104", 570)).toMatchObject({
+      appId: 570,
+      name: null,
+      minutes: null,
+      icon: null,
+      achievements: null,
+    });
   });
 });

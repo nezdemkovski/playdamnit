@@ -87,10 +87,14 @@ const remember = <K, V>(map: Map<K, V>, key: K, value: V) => {
 const cacheKey = (apiKey: string, steamId: string) =>
   createHash("sha256").update(`${apiKey}:${steamId}`).digest("hex");
 
+/** Steam's answer when a profile keeps that part private (a friends list, game details) */
+class SteamPrivateError extends Error {}
+
 const steamGet = async <T>(
   apiKey: string,
   path: string,
   params: Record<string, string>,
+  { privateIs401 = false } = {},
 ): Promise<T> => {
   const url = new URL(path, STEAM_API);
   url.search = new URLSearchParams({ key: apiKey, format: "json", ...params }).toString();
@@ -101,6 +105,8 @@ const steamGet = async <T>(
     // The fetch error would carry the URL, and with it the key
     throw new ServiceUnavailableError("Steam did not answer");
   }
+  // GetFriendList answers 401 for a private friends list, with a valid key
+  if (response.status === 401 && privateIs401) throw new SteamPrivateError();
   if (response.status === 401 || response.status === 403) {
     throw new ForbiddenError("Steam rejected the API key");
   }
@@ -248,3 +254,245 @@ const askSteam = async (
 
   return { profile, avatarFailed: Boolean(player.avatar) && !profile.avatar };
 };
+
+// ---------- friends and the current game ----------
+
+/** Steam's personastate 0..6 as the bar shows it: snooze reads as away, looking to trade or play as online */
+export type BusybarPresence = "play" | "online" | "busy" | "away" | "offline";
+const PRESENCE: BusybarPresence[] = [
+  "offline",
+  "online",
+  "busy",
+  "away",
+  "away",
+  "online",
+  "online",
+];
+const RANK: Record<BusybarPresence, number> = { play: 0, online: 1, busy: 2, away: 3, offline: 4 };
+
+/** How many friends the bar gets at most: it shows them one by one, and each carries an avatar */
+export const FRIENDS_MAX = 12;
+const FRIENDS_TTL_MS = 60_000;
+const GAME_TTL_MS = 2 * 60_000;
+
+export interface BusybarFriend {
+  steamId: string;
+  name: string;
+  presence: BusybarPresence;
+  /** The game's name while in one */
+  game: string | null;
+  gameId: number | null;
+  /** XPM2 16×16 */
+  avatar: string | null;
+}
+
+export interface BusybarFriends {
+  /** In a game first, then online, busy and away; offline friends are left out */
+  friends: BusybarFriend[];
+  online: number;
+  inGame: number;
+  /** The friends list is private: Steam tells nothing */
+  private: boolean;
+  updatedAt: number;
+}
+
+export interface BusybarGame {
+  appId: number;
+  name: string | null;
+  /** All time in this game; null when it is not in the library (family sharing, a free weekend) */
+  minutes: number | null;
+  /** Steam's 32×32 icon as XPM2 16×16 */
+  icon: string | null;
+  /** Null when the game has no achievements or keeps them private */
+  achievements: { done: number; total: number; last: { name: string; at: number } | null } | null;
+  updatedAt: number;
+}
+
+interface FriendSummary {
+  steamid: string;
+  personaname?: string;
+  personastate?: number;
+  gameid?: string;
+  gameextrainfo?: string;
+  avatar?: string;
+}
+
+/** Answers from a cache, and one Steam request at a time per key: a retry waits for the request running */
+function memo<T>(ttl: (value: T) => number) {
+  const values = new Map<string, { until: number; value: T }>();
+  const running = new Map<string, Promise<T>>();
+  return (key: string, ask: () => Promise<T>): Promise<T> => {
+    const hit = values.get(key);
+    if (hit && Date.now() < hit.until) return Promise.resolve(hit.value);
+    const now = running.get(key);
+    if (now) return now;
+    const request = ask()
+      .then((value) => {
+        remember(values, key, { until: Date.now() + ttl(value), value });
+        return value;
+      })
+      .finally(() => running.delete(key));
+    running.set(key, request);
+    return request;
+  };
+}
+
+const friendsMemo = memo<BusybarFriends>(() => FRIENDS_TTL_MS);
+// a game whose icon failed is asked again sooner, like the profile's avatar
+const gameMemo = memo<BusybarGame>((g) => (g.icon ? GAME_TTL_MS : 30_000));
+
+/** Game icons by URL; Steam names them by content, so a URL is always the same picture */
+const icons = new Map<string, string>();
+const iconOf = async (appId: number, hash: string | undefined): Promise<string | null> => {
+  if (!hash) return null;
+  const url = `https://media.steampowered.com/steamcommunity/public/images/apps/${appId}/${hash}.jpg`;
+  const known = icons.get(url);
+  if (known) return known;
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(STEAM_TIMEOUT_MS) });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const image = decodeJpeg(new Uint8Array(await response.arrayBuffer()));
+    if (!image) throw new Error("not a baseline JPEG");
+    const icon = toXpm(resize(image, AVATAR_SMALL));
+    remember(icons, url, icon);
+    return icon;
+  } catch (error) {
+    logger.warn(
+      `Steam game icon unavailable: ${error instanceof Error ? error.message : String(error)}`,
+      { url },
+    );
+    return null;
+  }
+};
+
+/** Friends sorted the way the bar lists them; offline friends left out */
+export const sortFriends = (friends: FriendSummary[]): FriendSummary[] =>
+  friends
+    .filter((f) => (f.personastate ?? 0) > 0 || f.gameid)
+    .map((f) => ({ f, p: presenceOf(f) }))
+    .toSorted(
+      (a, b) =>
+        RANK[a.p] - RANK[b.p] || (a.f.personaname ?? "").localeCompare(b.f.personaname ?? ""),
+    )
+    .map(({ f }) => f);
+const presenceOf = (f: FriendSummary): BusybarPresence =>
+  f.gameid ? "play" : (PRESENCE[f.personastate ?? 0] ?? "online");
+
+const askFriends = async (apiKey: string, steamId: string): Promise<BusybarFriends> => {
+  let ids: string[];
+  try {
+    const list = await steamGet<{ friendslist?: { friends?: { steamid: string }[] } }>(
+      apiKey,
+      "/ISteamUser/GetFriendList/v1/",
+      { steamid: steamId, relationship: "friend" },
+      { privateIs401: true },
+    );
+    ids = (list.friendslist?.friends ?? []).map((f) => f.steamid);
+  } catch (error) {
+    if (error instanceof SteamPrivateError) {
+      return {
+        friends: [],
+        online: 0,
+        inGame: 0,
+        private: true,
+        updatedAt: Math.floor(Date.now() / 1000),
+      };
+    }
+    throw error;
+  }
+  // GetPlayerSummaries takes 100 SteamIDs at a time
+  const chunks: string[][] = [];
+  for (let k = 0; k < ids.length; k += 100) chunks.push(ids.slice(k, k + 100));
+  const answers = await Promise.all(
+    chunks.map((chunk) =>
+      steamGet<{ response: { players: FriendSummary[] } }>(
+        apiKey,
+        "/ISteamUser/GetPlayerSummaries/v2/",
+        {
+          steamids: chunk.join(","),
+        },
+      ),
+    ),
+  );
+  const awake = sortFriends(answers.flatMap((a) => a.response.players));
+  const shown = awake.slice(0, FRIENDS_MAX);
+  const friends = await Promise.all(
+    shown.map(async (f) => ({
+      steamId: f.steamid,
+      name: f.personaname ?? "",
+      presence: presenceOf(f),
+      game: f.gameid ? (f.gameextrainfo ?? null) : null,
+      gameId: f.gameid ? Number(f.gameid) : null,
+      avatar: (await avatarOf(f.avatar))?.small ?? null,
+    })),
+  );
+  return {
+    friends,
+    online: awake.length,
+    inGame: awake.filter((f) => f.gameid).length,
+    private: false,
+    updatedAt: Math.floor(Date.now() / 1000),
+  };
+};
+
+interface PlayerAchievement {
+  achieved?: number;
+  unlocktime?: number;
+  name?: string;
+}
+
+/** Unlocked and total, and the latest unlocked by its name */
+export const summarizeAchievements = (list: PlayerAchievement[]): BusybarGame["achievements"] => {
+  if (!list.length) return null;
+  let done = 0;
+  let last: { name: string; at: number } | null = null;
+  for (const a of list) {
+    if (!a.achieved) continue;
+    done++;
+    const at = a.unlocktime ?? 0;
+    if (!last || at > last.at) last = { name: a.name ?? "", at };
+  }
+  return { done, total: list.length, last };
+};
+
+const askGame = async (apiKey: string, steamId: string, appId: number): Promise<BusybarGame> => {
+  const [owned, achievements] = await Promise.all([
+    steamGet<{ response: { games?: (OwnedGame & { img_icon_url?: string })[] } }>(
+      apiKey,
+      "/IPlayerService/GetOwnedGames/v1/",
+      {
+        steamid: steamId,
+        include_appinfo: "1",
+        include_played_free_games: "1",
+        "appids_filter[0]": String(appId),
+      },
+    ),
+    // 400 for a game without achievements, 403 for private game details: no achievements to show
+    steamGet<{ playerstats?: { gameName?: string; achievements?: PlayerAchievement[] } }>(
+      apiKey,
+      "/ISteamUserStats/GetPlayerAchievements/v1/",
+      { steamid: steamId, appid: String(appId), l: "english" },
+    ).catch(() => null),
+  ]);
+  const game = owned.response.games?.[0];
+  return {
+    appId,
+    name: game?.name ?? achievements?.playerstats?.gameName ?? null,
+    minutes: game ? (game.playtime_forever ?? 0) : null,
+    icon: await iconOf(appId, game?.img_icon_url),
+    achievements: summarizeAchievements(achievements?.playerstats?.achievements ?? []),
+    updatedAt: Math.floor(Date.now() / 1000),
+  };
+};
+
+export abstract class BusybarSteamLive {
+  /** Friends who are not offline, with their game and avatar */
+  static friends(apiKey: string, steamId: string): Promise<BusybarFriends> {
+    return friendsMemo(cacheKey(apiKey, steamId), () => askFriends(apiKey, steamId));
+  }
+
+  /** One game for one player: its icon, playtime and achievements */
+  static game(apiKey: string, steamId: string, appId: number): Promise<BusybarGame> {
+    return gameMemo(`${cacheKey(apiKey, steamId)}:${appId}`, () => askGame(apiKey, steamId, appId));
+  }
+}
