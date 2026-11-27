@@ -49,20 +49,20 @@ interface Avatar {
 }
 
 /** Drops the oldest entry once a map is full; the maps only guard memory, not correctness */
-const remember = <K, V>(map: Map<K, V>, key: K, value: V) => {
+export const remember = <K, V>(map: Map<K, V>, key: K, value: V) => {
   map.delete(key);
   if (map.size >= CACHE_MAX) map.delete(map.keys().next().value!);
   map.set(key, value);
 };
 
 /** Only a hash of the key is kept, as part of the cache key */
-const cacheKey = (apiKey: string, steamId: string) =>
+export const cacheKey = (apiKey: string, steamId: string) =>
   createHash("sha256").update(`${apiKey}:${steamId}`).digest("hex");
 
 /** Steam's answer when a profile keeps that part private (a friends list, game details) */
-class SteamPrivateError extends Error {}
+export class SteamPrivateError extends Error {}
 
-const steamGet = async <T>(
+export const steamGet = async <T>(
   apiKey: string,
   path: string,
   params: Record<string, string>,
@@ -124,7 +124,7 @@ const avatarOf = async (url: string | undefined): Promise<Avatar | null> => {
 };
 
 /** Answers from a cache, and one Steam request at a time per key: a retry waits for the request running */
-function memo<T>(ttl: (value: T) => number) {
+export function memo<T>(ttl: (value: T) => number) {
   const values = new Map<string, { until: number; value: T }>();
   const running = new Map<string, Promise<T>>();
   return (key: string, ask: () => Promise<T>): Promise<T> => {
@@ -251,7 +251,7 @@ const gameMemo = memo<BusybarGame>((g) => (g.icon ? GAME_TTL_MS : 30_000));
 
 /** Game icons by URL; Steam names them by content, so a URL is always the same picture */
 const icons = new Map<string, string>();
-const iconOf = async (appId: number, hash: string | undefined): Promise<string | null> => {
+export const iconOf = async (appId: number, hash: string | undefined): Promise<string | null> => {
   if (!hash) return null;
   const url = `https://media.steampowered.com/steamcommunity/public/images/apps/${appId}/${hash}.jpg`;
   const known = icons.get(url);

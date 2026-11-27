@@ -168,6 +168,47 @@ components:
         inGame: { type: integer }
         private: { type: boolean, description: The friends list is private }
 
+    BusybarSteamSales:
+      type: object
+      required: [total, summary, games, private]
+      properties:
+        total:
+          {
+            type: integer,
+            description: "Games on sale on the wishlist, also those past the first ten",
+          }
+        summary:
+          type: object
+          nullable: true
+          description: The first screen's lines; null when nothing is on sale
+          required: [title, line]
+          properties:
+            title: { type: string }
+            line: { type: string }
+        games:
+          type: array
+          items:
+            type: object
+            required: [name, discount, price, icon, card]
+            properties:
+              name: { type: string }
+              discount: { type: string, description: "-90%" }
+              price:
+                type: string
+                description: In the profile's currency, in ASCII; without the currency when it would not fit
+              icon: { type: string, nullable: true, description: XPM2 14x14 }
+              card:
+                type: array
+                description: The card's lines in order, laid out for the bar
+                items:
+                  type: object
+                  required: [text, font, kind]
+                  properties:
+                    text: { type: string }
+                    font: { type: string, enum: [small, normal, bold] }
+                    kind: { type: string, enum: [title, fact, accent, body, gap] }
+        private: { type: boolean, description: The wishlist is private }
+
     BusybarSteamNow:
       type: object
       required: [presence, game, last]
@@ -4137,6 +4178,56 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/BusybarSteamNow" }
+        "400":
+          description: Missing or malformed SteamID or key
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BadRequestErrorResponse" }
+        "403":
+          description: Steam rejected the key
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ForbiddenErrorResponse" }
+        "404":
+          description: No such Steam profile
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotFoundErrorResponse" }
+        "429":
+          description: Rate limited
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TooManyRequestsErrorResponse" }
+        "503":
+          description: Steam did not answer
+
+  /api/busybar/steam/sales:
+    get:
+      operationId: getApiBusybarSteamSales
+      tags:
+        - Busybar
+      summary: Wishlist games on sale, for the BUSY Bar app "Lazy Gaben"
+      description: >
+        Games on the caller's Steam wishlist that are on sale now, the biggest discount first, ten at
+        most, each with its Steam icon as XPM2 14x14, its price in the profile's currency and a card of
+        what the catalog knows about it. All text comes laid out with the bar's font widths, ready to
+        draw. Asked with the caller's own key in X-Steam-Key, never stored or logged. Cached for half
+        an hour; 20 requests per 10 minutes per client and SteamID.
+      parameters:
+        - name: steamid
+          in: query
+          required: true
+          schema: { type: string, pattern: "^\\d{17}$" }
+        - name: X-Steam-Key
+          in: header
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: The sales
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BusybarSteamSales" }
         "400":
           description: Missing or malformed SteamID or key
           content:
