@@ -1,8 +1,19 @@
 import { afterEach, describe, expect, mock, setSystemTime, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
-import { BusybarService, BusybarSteamLive, summarizeLibrary } from "@/modules/busybar/service";
-import { decodeJpeg, MAX_XPM_COLORS, resize, toXpm } from "@/modules/busybar/xpm";
+import { BusybarService, BusybarSteamLive } from "@/modules/busybar/service";
+import {
+  barPicture,
+  cropCentre,
+  decodeJpeg,
+  enhance,
+  FACE,
+  MAX_XPM_COLORS,
+  PICTURE,
+  resize,
+  type RgbImage,
+  toXpm,
+} from "@/modules/busybar/xpm";
 import { ForbiddenError, NotFoundError, ServiceUnavailableError } from "@/utils/errors";
 
 // 32×32 baseline JPEG in four solid quadrants: red, green / blue, white
@@ -51,30 +62,41 @@ describe("busybar avatar", () => {
   });
 });
 
-describe("summarizeLibrary", () => {
-  test("totals, unplayed and the most played game", () => {
-    expect(
-      summarizeLibrary([
-        { appid: 1, name: "One", playtime_forever: 30 },
-        { appid: 2, name: "Two", playtime_forever: 0 },
-        { appid: 3, name: "Three", playtime_forever: 90 },
-        { appid: 4, playtime_forever: 90 },
-      ]),
-    ).toEqual({
-      games: 4,
-      minutes: 210,
-      unplayed: 1,
-      top: { appId: 3, name: "Three", minutes: 90 },
-    });
+describe("bar pictures", () => {
+  test("cuts the middle of a picture", () => {
+    const img = decodeJpeg(AVATAR)!;
+    const middle = cropCentre(img, 0.5);
+    expect([middle.width, middle.height]).toEqual([16, 16]);
+    // the four colour quarters meet in the middle: each corner of the cut keeps its quarter's colour
+    expect(near(pixel(middle, 0, 0), [220, 40, 40])).toBe(true);
+    expect(near(pixel(middle, 15, 15), [240, 240, 240])).toBe(true);
   });
 
-  test("no top game when nothing was played", () => {
-    expect(summarizeLibrary([{ appid: 1, playtime_forever: 0 }]).top).toBeNull();
+  test("gives back contrast and colour lost in scaling down", () => {
+    const flat: RgbImage = {
+      width: 2,
+      height: 1,
+      rgb: new Uint8Array([140, 110, 110, 110, 110, 140]),
+    };
+    const out = enhance(flat, { contrast: 1.5, saturation: 1.5, sharpen: 0 });
+    expect(out.rgb[0] - out.rgb[2]).toBeGreaterThan(30); // redder than before
+    expect(out.rgb[5] - out.rgb[3]).toBeGreaterThan(30); // bluer than before
+  });
+
+  test("keeps to the palette size asked", () => {
+    const xpm = barPicture(decodeJpeg(AVATAR)!, FACE);
+    const [width, height, colors] = xpm.split("\n")[1].split(" ").map(Number);
+    expect([width, height]).toEqual([7, 7]);
+    expect(colors).toBeLessThanOrEqual(FACE.colors);
+    expect(barPicture(decodeJpeg(AVATAR)!, PICTURE).split("\n")[1].startsWith("14 14 ")).toBe(true);
   });
 });
 
 const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
 
 /** A fake Steam; `avatar` names the profile's avatar file, so tests do not share the avatar cache */
 const steam = (overrides: Record<string, () => Response> = {}, avatar = "a.jpg") =>
@@ -89,26 +111,10 @@ const steam = (overrides: Record<string, () => Response> = {}, avatar = "a.jpg")
           players: [
             {
               personaname: "tester",
-              timecreated: 1666983831,
-              avatar: `https://avatars.example/${avatar}`,
+              avatar: `https://avatars.example/small-${avatar}`,
+              avatarfull: `https://avatars.example/${avatar}`,
             },
           ],
-        },
-      });
-    }
-    if (url.pathname.includes("GetOwnedGames")) {
-      return json({ response: { games: [{ appid: 10, name: "Ten", playtime_forever: 120 }] } });
-    }
-    if (url.pathname.includes("GetRecentlyPlayedGames")) {
-      return json({ response: { total_count: 1, games: [{ playtime_2weeks: 45 }] } });
-    }
-    if (url.pathname.includes("GetBadges")) {
-      return json({
-        response: {
-          player_level: 12,
-          player_xp: 1487,
-          player_xp_needed_current_level: 1400,
-          player_xp_needed_to_level_up: 113,
         },
       });
     }
@@ -122,21 +128,15 @@ describe("BusybarService.steamProfile", () => {
   });
 
   const KEY = "0123456789ABCDEF0123456789ABCDEF";
-  test("answers with numbers and both avatars, then from the cache", async () => {
+  test("answers with the avatar alone, made from the full-size one, then from the cache", async () => {
     const fetchMock = steam();
     globalThis.fetch = fetchMock as unknown as typeof fetch;
     const profile = await BusybarService.steamProfile(KEY, "76561190000000001");
-    expect(profile.name).toBe("tester");
-    expect(profile.level).toEqual({ level: 12, xp: 1487, xpLevelStart: 1400, xpToNext: 113 });
-    expect(profile.library).toEqual({
-      games: 1,
-      minutes: 120,
-      unplayed: 0,
-      top: { appId: 10, name: "Ten", minutes: 120 },
-    });
-    expect(profile.recent).toEqual({ minutes: 45, games: 1 });
-    expect(profile.avatar?.small.startsWith("! XPM2\n16 16 ")).toBe(true);
-    expect(profile.avatar?.large.startsWith("! XPM2\n32 32 ")).toBe(true);
+    expect(Object.keys(profile)).toEqual(["avatar"]);
+    expect(profile.avatar?.startsWith("! XPM2\n14 14 ")).toBe(true);
+    const asked = fetchMock.mock.calls.map(([u]) => new URL(String(u)));
+    expect(asked.some((u) => u.pathname === "/a.jpg")).toBe(true);
+    expect(asked.some((u) => u.pathname.includes("small-"))).toBe(false);
 
     const calls = fetchMock.mock.calls.length;
     await BusybarService.steamProfile(KEY, "76561190000000001");
@@ -179,21 +179,22 @@ describe("BusybarService.steamProfile", () => {
       BusybarService.steamProfile(KEY, id),
     ]);
     expect(a).toBe(b);
-    // four Steam calls and one avatar
-    expect(fetchMock.mock.calls.length).toBe(5);
+    // one Steam call and one avatar
+    expect(fetchMock.mock.calls.length).toBe(2);
   });
 
   test("a failed request is not kept: the next one asks again", async () => {
     let down = true;
-    globalThis.fetch = steam({
-      GetBadges: () => (down ? new Response("busy", { status: 502 }) : json({ response: {} })),
-    }) as unknown as typeof fetch;
+    const ok = steam({}, "retry.jpg");
+    globalThis.fetch = mock(async (input: string | URL | Request) =>
+      down ? new Response("busy", { status: 502 }) : ok(input),
+    ) as unknown as typeof fetch;
     const id = "76561190000000008";
     expect(await BusybarService.steamProfile(KEY, id).catch((e: unknown) => e)).toBeInstanceOf(
       ServiceUnavailableError,
     );
     down = false;
-    expect((await BusybarService.steamProfile(KEY, id)).name).toBe("tester");
+    expect((await BusybarService.steamProfile(KEY, id)).avatar).not.toBeNull();
   });
 
   test("an avatar read before survives a failed download", async () => {
@@ -217,31 +218,13 @@ describe("BusybarService.steamProfile", () => {
     }
   });
 
-  test("no games in two weeks is zero, not unknown", async () => {
-    globalThis.fetch = steam({
-      GetRecentlyPlayedGames: () => json({ response: { total_count: 0 } }),
-    }) as unknown as typeof fetch;
-    expect((await BusybarService.steamProfile(KEY, "76561190000000011")).recent).toEqual({
-      minutes: 0,
-      games: 0,
-    });
-  });
-
   test("Steam's 400 for a non-profile SteamID is a 404", async () => {
     globalThis.fetch = steam({
-      GetOwnedGames: () => new Response("Bad Request", { status: 400 }),
+      GetPlayerSummaries: () => new Response("Bad Request", { status: 400 }),
     }) as unknown as typeof fetch;
     expect(
       await BusybarService.steamProfile(KEY, "76561190000000012").catch((e: unknown) => e),
     ).toBeInstanceOf(NotFoundError);
-  });
-
-  test("a private library is null, not an error", async () => {
-    globalThis.fetch = steam({
-      GetOwnedGames: () => json({ response: {} }),
-    }) as unknown as typeof fetch;
-    const profile = await BusybarService.steamProfile(KEY, "76561190000000002");
-    expect(profile.library).toBeNull();
   });
 
   test("a rejected key is a 403 that does not carry the key", async () => {
@@ -285,7 +268,9 @@ const live = (overrides: Record<string, () => Response> = {}) =>
     if (url.pathname.includes("GetFriendList")) {
       return json({
         friendslist: {
-          friends: ["1", "2", "3", "4"].map((n) => ({ steamid: `7656119000000000${n}` })),
+          friends: ["1", "2", "3", "4"].map((n) => ({
+            steamid: `7656119000000000${n}`,
+          })),
         },
       });
     }
@@ -368,7 +353,16 @@ describe("BusybarSteamLive", () => {
       ["cat", "away", null],
     ]);
     expect(answer).toMatchObject({ online: 3, inGame: 1, private: false });
-    expect(answer.friends.every((f) => f.avatar?.startsWith("! XPM2\n16 16 "))).toBe(true);
+    expect(Object.keys(answer.friends[0])).toEqual([
+      "name",
+      "presence",
+      "game",
+      "gameId",
+      "avatar",
+      "face",
+    ]);
+    expect(answer.friends.every((f) => f.avatar?.startsWith("! XPM2\n14 14 "))).toBe(true);
+    expect(answer.friends.every((f) => f.face?.startsWith("! XPM2\n7 7 "))).toBe(true);
   });
 
   test("a private friends list is empty, not an error", async () => {
@@ -390,12 +384,13 @@ describe("BusybarSteamLive", () => {
     ).toBeInstanceOf(ForbiddenError);
   });
 
-  test("game: icon, playtime and the latest achievement by name", async () => {
+  test("game: icon and the latest achievement by name, nothing else", async () => {
     globalThis.fetch = live() as unknown as typeof fetch;
     const game = await BusybarSteamLive.game(KEY, "76561190000000103", 1086940);
-    expect(game).toMatchObject({ appId: 1086940, name: "Baldur's Gate 3", minutes: 10994 });
-    expect(game.icon?.startsWith("! XPM2\n16 16 ")).toBe(true);
-    expect(game.achievements).toEqual({ done: 2, total: 3, last: { name: "Latest", at: 300 } });
+    expect(Object.keys(game)).toEqual(["appId", "icon", "achievements"]);
+    expect(game.appId).toBe(1086940);
+    expect(game.icon?.startsWith("! XPM2\n14 14 ")).toBe(true);
+    expect(game.achievements).toEqual({ done: 2, total: 3, last: "Latest" });
   });
 
   test("a game without achievements or outside the library still answers", async () => {
@@ -403,10 +398,8 @@ describe("BusybarSteamLive", () => {
       GetOwnedGames: () => json({ response: {} }),
       GetPlayerAchievements: () => new Response("Requested app has no stats", { status: 400 }),
     }) as unknown as typeof fetch;
-    expect(await BusybarSteamLive.game(KEY, "76561190000000104", 570)).toMatchObject({
+    expect(await BusybarSteamLive.game(KEY, "76561190000000104", 570)).toEqual({
       appId: 570,
-      name: null,
-      minutes: null,
       icon: null,
       achievements: null,
     });

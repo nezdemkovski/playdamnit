@@ -338,57 +338,178 @@ export const resize = (img: RgbImage, size: number): RgbImage => {
   return { width: size, height: size, rgb };
 };
 
+/** The square in the middle of a picture, `fraction` of its side: more face, less background */
+export const cropCentre = (img: RgbImage, fraction: number): RgbImage => {
+  const side = Math.max(1, Math.round(Math.min(img.width, img.height) * fraction));
+  const x0 = Math.floor((img.width - side) / 2);
+  const y0 = Math.floor((img.height - side) / 2);
+  const rgb = new Uint8Array(side * side * 3);
+  for (let y = 0; y < side; y++) {
+    const from = ((y0 + y) * img.width + x0) * 3;
+    rgb.set(img.rgb.subarray(from, from + side * 3), y * side * 3);
+  }
+  return { width: side, height: side, rgb };
+};
+
+export interface Enhance {
+  /** 1 leaves it; above 1 spreads the tones apart around the picture's mean */
+  contrast: number;
+  /** 1 leaves it; above 1 pushes colours away from grey */
+  saturation: number;
+  /** 0 leaves it; more brings edges out against their neighbours (an unsharp mask) */
+  sharpen: number;
+}
+
+/**
+ * Small pictures on LEDs lose contrast and colour: the box filter averages them towards grey. This gives some
+ * back, and sharpens edges blurred by the same averaging.
+ */
+export const enhance = (img: RgbImage, { contrast, saturation, sharpen }: Enhance): RgbImage => {
+  const { width, height } = img;
+  const n = width * height;
+  let mean = 0;
+  for (let i = 0; i < n; i++) {
+    mean += 0.299 * img.rgb[i * 3] + 0.587 * img.rgb[i * 3 + 1] + 0.114 * img.rgb[i * 3 + 2];
+  }
+  mean /= n;
+  const at = (x: number, y: number, c: number) =>
+    img.rgb[
+      (Math.min(height - 1, Math.max(0, y)) * width + Math.min(width - 1, Math.max(0, x))) * 3 + c
+    ];
+  const rgb = new Uint8Array(n * 3);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 3;
+      const px = [0, 1, 2].map((c) => {
+        let blur = 0;
+        for (let dy = -1; dy <= 1; dy++)
+          for (let dx = -1; dx <= 1; dx++) blur += at(x + dx, y + dy, c);
+        const v = img.rgb[i + c];
+        return v + sharpen * (v - blur / 9);
+      });
+      const luma = 0.299 * px[0] + 0.587 * px[1] + 0.114 * px[2];
+      for (let c = 0; c < 3; c++) {
+        const saturated = luma + (px[c] - luma) * saturation;
+        rgb[i + c] = clamp(mean + (saturated - mean) * contrast);
+      }
+    }
+  }
+  return { width, height, rgb };
+};
+
 /** The bar's XPM limit */
 export const MAX_XPM_COLORS = 32;
 const XPM_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef";
 
 /**
- * XPM2 text with at most 32 colours: the 32 most common colours at 4 bits per channel, every pixel taking the
- * nearest of them.
+ * The picture's own palette of at most `colors`: starting from its most common colours (4 bits per channel),
+ * refined a few rounds so each palette colour is the mean of the pixels nearest it (k-means). A small palette
+ * fitted this way keeps faces cleaner on the bar than many colours picked by count.
  */
-export const toXpm = (img: RgbImage): string => {
-  const pixels = img.width * img.height;
-  const keys = new Uint16Array(pixels);
+const paletteOf = (img: RgbImage, colors: number): number[][] => {
+  const n = img.width * img.height;
   const counts = new Map<number, number>();
-  for (let i = 0; i < pixels; i++) {
+  for (let i = 0; i < n; i++) {
     const key =
       ((img.rgb[i * 3] >> 4) << 8) | ((img.rgb[i * 3 + 1] >> 4) << 4) | (img.rgb[i * 3 + 2] >> 4);
-    keys[i] = key;
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
-  const palette = [...counts.keys()]
+  let palette = [...counts.keys()]
     .toSorted((a, b) => counts.get(b)! - counts.get(a)! || a - b)
-    .slice(0, MAX_XPM_COLORS)
+    .slice(0, colors)
     .map((key) => [((key >> 8) & 15) * 17, ((key >> 4) & 15) * 17, (key & 15) * 17]);
+  const owner = new Uint8Array(n);
+  for (let round = 0; round < 8; round++) {
+    const sums = palette.map(() => [0, 0, 0, 0]);
+    for (let i = 0; i < n; i++) {
+      const k = nearestOf(palette, img.rgb[i * 3], img.rgb[i * 3 + 1], img.rgb[i * 3 + 2]);
+      owner[i] = k;
+      for (let c = 0; c < 3; c++) sums[k][c] += img.rgb[i * 3 + c];
+      sums[k][3]++;
+    }
+    palette = palette.map((p, k) =>
+      sums[k][3] ? [0, 1, 2].map((c) => Math.round(sums[k][c] / sums[k][3])) : p,
+    );
+  }
+  // colours no pixel took, and doubles after rounding, are dropped
+  const seen = new Set<string>();
+  return palette.filter((p) => {
+    const key = p.join(",");
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+};
 
+const nearestOf = (palette: number[][], r: number, g: number, b: number) => {
+  let best = 0;
+  let bestDistance = Infinity;
+  palette.forEach(([pr, pg, pb], k) => {
+    // weighted the way eyes see differences: green most, blue least
+    const distance = 3 * (r - pr) ** 2 + 4 * (g - pg) ** 2 + 2 * (b - pb) ** 2;
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = k;
+    }
+  });
+  return best;
+};
+
+/** XPM2 text with at most `colors` colours (the bar takes 32), fitted to the picture */
+export const toXpm = (img: RgbImage, colors = MAX_XPM_COLORS): string => {
+  const palette = paletteOf(img, Math.min(colors, MAX_XPM_COLORS));
   const lines = ["! XPM2", `${img.width} ${img.height} ${palette.length} 1`];
   palette.forEach(([r, g, b], i) => lines.push(`${XPM_CHARS[i]} c #${hex(r)}${hex(g)}${hex(b)}`));
-
-  const nearest = new Map<number, string>();
-  const charOf = (key: number) => {
-    let char = nearest.get(key);
-    if (char === undefined) {
-      const r = ((key >> 8) & 15) * 17;
-      const g = ((key >> 4) & 15) * 17;
-      const b = (key & 15) * 17;
-      let best = 0;
-      let bestDistance = Infinity;
-      palette.forEach(([pr, pg, pb], i) => {
-        const distance = (r - pr) ** 2 + (g - pg) ** 2 + (b - pb) ** 2;
-        if (distance < bestDistance) {
-          bestDistance = distance;
-          best = i;
-        }
-      });
-      char = XPM_CHARS[best];
-      nearest.set(key, char);
-    }
-    return char;
-  };
   for (let y = 0; y < img.height; y++) {
     let row = "";
-    for (let x = 0; x < img.width; x++) row += charOf(keys[y * img.width + x]);
+    for (let x = 0; x < img.width; x++) {
+      const i = (y * img.width + x) * 3;
+      row += XPM_CHARS[nearestOf(palette, img.rgb[i], img.rgb[i + 1], img.rgb[i + 2])];
+    }
     lines.push(row);
   }
   return lines.join("\n");
 };
+
+/** How a picture is made for one place on the bar */
+export interface PictureSpec extends Enhance {
+  size: number;
+  /** The part of the picture kept, from its middle; 1 keeps it whole */
+  crop: number;
+  colors: number;
+}
+
+/** The picture of a profile beside two lines of text: 14×14 inside the bar's 1 px margin */
+export const PICTURE: PictureSpec = {
+  size: 14,
+  crop: 0.86,
+  contrast: 1.12,
+  saturation: 1.25,
+  sharpen: 0.35,
+  colors: 16,
+};
+/** A friend's face in a row of them: 7×7, cropped closer so the face fills it */
+export const FACE: PictureSpec = {
+  size: 7,
+  crop: 0.7,
+  contrast: 1.2,
+  saturation: 1.35,
+  sharpen: 0.2,
+  colors: 10,
+};
+/** A game's icon: Steam draws it to fill the square, so none of it is cut */
+export const ICON: PictureSpec = {
+  size: 14,
+  crop: 1,
+  contrast: 1.08,
+  saturation: 1.2,
+  sharpen: 0.3,
+  colors: 16,
+};
+
+/** A picture for the bar from a big source: cut, scaled down once, given back contrast and colour, quantised */
+export const barPicture = (img: RgbImage, spec: PictureSpec): string =>
+  toXpm(
+    enhance(resize(spec.crop < 1 ? cropCentre(img, spec.crop) : img, spec.size), spec),
+    spec.colors,
+  );

@@ -139,89 +139,41 @@ components:
 
     BusybarSteamProfile:
       type: object
-      required: [name, created, level, library, recent, avatar, updatedAt]
+      required: [avatar]
       properties:
-        name: { type: string }
-        created:
-          type: integer
-          nullable: true
-          description: Account creation, Unix seconds
-        level:
-          type: object
-          nullable: true
-          required: [level, xp, xpLevelStart, xpToNext]
-          properties:
-            level: { type: integer }
-            xp: { type: integer }
-            xpLevelStart: { type: integer, description: XP the current level started at }
-            xpToNext: { type: integer }
-        library:
-          type: object
-          nullable: true
-          description: Null when the game details are private
-          required: [games, minutes, unplayed, top]
-          properties:
-            games: { type: integer }
-            minutes: { type: integer, description: Playtime in every game }
-            unplayed: { type: integer }
-            top:
-              type: object
-              nullable: true
-              required: [appId, name, minutes]
-              properties:
-                appId: { type: integer }
-                name: { type: string }
-                minutes: { type: integer }
-        recent:
-          type: object
-          nullable: true
-          description: The last two weeks
-          required: [minutes, games]
-          properties:
-            minutes: { type: integer }
-            games: { type: integer }
         avatar:
-          type: object
+          type: string
           nullable: true
-          description: XPM2 text, at most 32 colours
-          required: [small, large]
-          properties:
-            small: { type: string, description: 16x16 }
-            large: { type: string, description: 32x32 }
-        updatedAt:
-          type: integer
-          description: When Steam was asked, Unix seconds
+          description: >
+            XPM2 14x14, the bar's picture beside two lines of text; null when Steam's avatar could not be read
 
     BusybarSteamFriends:
       type: object
-      required: [friends, online, inGame, private, updatedAt]
+      required: [friends, online, inGame, private]
       properties:
         friends:
           type: array
           items:
             type: object
-            required: [steamId, name, presence, game, gameId, avatar]
+            required: [name, presence, game, gameId, avatar, face]
             properties:
-              steamId: { type: string }
               name: { type: string }
               presence: { type: string, enum: [play, online, busy, away, offline] }
               game: { type: string, nullable: true }
               gameId: { type: integer, nullable: true }
-              avatar: { type: string, nullable: true, description: XPM2 16x16 }
+              avatar: { type: string, nullable: true, description: XPM2 14x14 }
+              face:
+                { type: string, nullable: true, description: "XPM2 7x7, cut closer to the face" }
         online: { type: integer, description: "Friends not offline, also those past the first 12" }
         inGame: { type: integer }
         private: { type: boolean, description: The friends list is private }
-        updatedAt: { type: integer }
 
     BusybarSteamGame:
       type: object
-      required: [appId, name, minutes, icon, achievements, updatedAt]
+      required: [appId, icon, achievements]
       properties:
         appId: { type: integer }
-        name: { type: string, nullable: true }
-        minutes:
-          { type: integer, nullable: true, description: Null when the game is not in the library }
-        icon: { type: string, nullable: true, description: XPM2 16x16 }
+        icon: { type: string, nullable: true, description: "XPM2 14x14; null outside the library" }
         achievements:
           type: object
           nullable: true
@@ -229,14 +181,7 @@ components:
           properties:
             done: { type: integer }
             total: { type: integer }
-            last:
-              type: object
-              nullable: true
-              required: [name, at]
-              properties:
-                name: { type: string }
-                at: { type: integer, description: Unix seconds }
-        updatedAt: { type: integer }
+            last: { type: string, nullable: true, description: The name of the latest one unlocked }
 
     BadRequestErrorResponse:
       description: 400 Bad request
@@ -4051,12 +3996,12 @@ paths:
       operationId: getApiBusybarSteamProfile
       tags:
         - Busybar
-      summary: Steam profile for the BUSY Bar app "Steam Now"
+      summary: Steam avatar for the BUSY Bar app "Steam Now"
       description: >
-        A Steam proxy for the BUSY Bar, whose app cannot read a large Steam library itself. Asks
-        Steam with the caller's own Web API key (sent in X-Steam-Key, never stored or logged) and
-        answers with a few numbers and the avatar as XPM2 text. Touches no member data. Cached for an
-        hour per key and SteamID; 10 requests per 10 minutes per client and SteamID.
+        A Steam proxy for the BUSY Bar, whose app cannot decode or scale pictures itself. Asks Steam
+        with the caller's own Web API key (sent in X-Steam-Key, never stored or logged) and answers
+        with the avatar as XPM2 text, made for the bar. Touches no member data. Cached for an hour per
+        key and SteamID; 10 requests per 10 minutes per client and SteamID.
       parameters:
         - name: steamid
           in: query
@@ -4073,7 +4018,7 @@ paths:
             type: string
       responses:
         "200":
-          description: The profile
+          description: The avatar
           content:
             application/json:
               schema:
@@ -4109,7 +4054,7 @@ paths:
       summary: Steam friends for the BUSY Bar app "Steam Now"
       description: >
         The caller's Steam friends who are not offline (in a game first, then online, busy, away), at most
-        12, each with the game and the avatar as XPM2. Asked with the caller's own key in X-Steam-Key, never
+        12, each with the game, the avatar and a smaller face as XPM2. Asked with the caller's own key in X-Steam-Key, never
         stored or logged. A private friends list answers with an empty list and private true. Cached for a
         minute; 30 requests per 10 minutes per client and SteamID.
       parameters:
@@ -4152,7 +4097,7 @@ paths:
         - Busybar
       summary: One game for the BUSY Bar app "Steam Now"
       description: >
-        The game's Steam icon as XPM2 16x16, the caller's playtime in it and achievements with the latest by
+        The game's Steam icon as XPM2 14x14 and the caller's achievements in it, with the latest by
         name. Asked with the caller's own key in X-Steam-Key, never stored or logged. Cached for two minutes;
         30 requests per 10 minutes per client and SteamID.
       parameters:
