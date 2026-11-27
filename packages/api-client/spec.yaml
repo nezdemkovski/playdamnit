@@ -137,6 +137,61 @@ components:
       properties:
         ok: { type: boolean }
 
+    BusybarSteamProfile:
+      type: object
+      required: [name, created, level, library, recent, avatar, updatedAt]
+      properties:
+        name: { type: string }
+        created:
+          type: integer
+          nullable: true
+          description: Account creation, Unix seconds
+        level:
+          type: object
+          nullable: true
+          required: [level, xp, xpLevelStart, xpToNext]
+          properties:
+            level: { type: integer }
+            xp: { type: integer }
+            xpLevelStart: { type: integer, description: XP the current level started at }
+            xpToNext: { type: integer }
+        library:
+          type: object
+          nullable: true
+          description: Null when the game details are private
+          required: [games, minutes, unplayed, top]
+          properties:
+            games: { type: integer }
+            minutes: { type: integer, description: Playtime in every game }
+            unplayed: { type: integer }
+            top:
+              type: object
+              nullable: true
+              required: [appId, name, minutes]
+              properties:
+                appId: { type: integer }
+                name: { type: string }
+                minutes: { type: integer }
+        recent:
+          type: object
+          nullable: true
+          description: The last two weeks
+          required: [minutes, games]
+          properties:
+            minutes: { type: integer }
+            games: { type: integer }
+        avatar:
+          type: object
+          nullable: true
+          description: XPM2 text, at most 32 colours
+          required: [small, large]
+          properties:
+            small: { type: string, description: 16x16 }
+            large: { type: string, description: 32x32 }
+        updatedAt:
+          type: integer
+          description: When Steam was asked, Unix seconds
+
     BadRequestErrorResponse:
       description: 400 Bad request
       type: object
@@ -3944,6 +3999,61 @@ paths:
                   type: boolean
                   default: false
                   description: Whether to overwrite existing games in the library
+
+  /api/busybar/steam/profile:
+    get:
+      operationId: getApiBusybarSteamProfile
+      tags:
+        - Busybar
+      summary: Steam profile for the BUSY Bar app "Steam Now"
+      description: >
+        A Steam proxy for the BUSY Bar, whose app cannot read a large Steam library itself. Asks
+        Steam with the caller's own Web API key (sent in X-Steam-Key, never stored or logged) and
+        answers with a few numbers and the avatar as XPM2 text. Touches no member data. Cached for an
+        hour per key and SteamID; 10 requests per 10 minutes per client and SteamID.
+      parameters:
+        - name: steamid
+          in: query
+          required: true
+          description: SteamID64
+          schema:
+            type: string
+            pattern: "^\\d{17}$"
+        - name: X-Steam-Key
+          in: header
+          required: true
+          description: The caller's Steam Web API key (32 hex digits)
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusybarSteamProfile"
+        "400":
+          description: Missing or malformed SteamID or key
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BadRequestErrorResponse" }
+        "403":
+          description: Steam rejected the key
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ForbiddenErrorResponse" }
+        "404":
+          description: No such Steam profile
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotFoundErrorResponse" }
+        "429":
+          description: Rate limited
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TooManyRequestsErrorResponse" }
+        "503":
+          description: Steam did not answer
 
   /api/webhooks/igdb/{entity}/{method}:
     post:

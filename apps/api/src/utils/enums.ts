@@ -111,6 +111,8 @@ export enum HttpHeader {
   ContentTypeCanonical = "Content-Type",
   /** IGDB webhooks carry the shared secret here */
   Secret = "x-secret",
+  /** The BUSY Bar app's own Steam Web API key, for the Steam proxy */
+  SteamKey = "x-steam-key",
   SetCookie = "set-cookie",
   AcceptEncoding = "accept-encoding",
   ContentEncoding = "content-encoding",
