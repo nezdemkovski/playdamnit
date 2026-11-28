@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, mock, test } from "bun:test";
+import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
+import { getBusybarSteamSales } from "@/routes/busybar/steam/sales/GET";
 import { fit, textWidth, wrap } from "@/modules/busybar/fonts";
 import {
   asciiPrice,
@@ -143,13 +144,17 @@ describe("BusybarSteamSales", () => {
     globalThis.fetch = realFetch;
   });
 
-  test("the biggest discounts first, ten at most, each with its icon and card", async () => {
+  test("the biggest discounts first, ten at most with icons; fetch only the opened card", async () => {
     const fetchMock = steam(250);
     globalThis.fetch = fetchMock as unknown as typeof fetch;
     const lookup = mock(async (ids: number[]) => new Map(ids.map((id) => [id, FACTS])));
-    const sales = await BusybarSteamSales.sales(KEY, "76561190000000201", lookup);
+    const id = "76561190000000201";
+    const sales = await BusybarSteamSales.sales(KEY, id);
+    expect(lookup).not.toHaveBeenCalled();
 
-    const onSale = Array.from({ length: 250 }, (_, k) => 1000 + k).filter((id) => id % 3 === 0);
+    const onSale = Array.from({ length: 250 }, (_, k) => 1000 + k).filter(
+      (appId) => appId % 3 === 0,
+    );
     expect(sales.total).toBe(onSale.length);
     expect(sales.games).toHaveLength(SALES_MAX);
     const pcts = sales.games.map((g) => Number(g.discount.slice(1, -1)));
@@ -157,12 +162,37 @@ describe("BusybarSteamSales", () => {
     expect(sales.summary).toEqual({ title: `${onSale.length} ON SALE`, line: "in wishlist" });
     expect(sales.games[0].price).toBe("3,49 EUR");
     expect(sales.games.every((g) => g.icon?.startsWith("! XPM2\n14 14 "))).toBe(true);
-    expect(sales.games[0].card[1].text).toBe("Hazelight Studios");
-    // 250 apps take three store requests; the catalog is asked once, for the ten shown
+    expect(sales.games[0]).not.toHaveProperty("card");
+    const { appId } = sales.games[0];
+    expect(onSale).toContain(appId);
+    const card = await BusybarSteamSales.card(KEY, id, appId, lookup);
+    expect(card.appId).toBe(appId);
+    expect(card.lines[1].text).toBe("Hazelight Studios");
+    await expect(BusybarSteamSales.card(KEY, id, 1, lookup)).rejects.toThrow("no longer");
+    // 250 apps take three store requests; the card reuses the list and looks up just one game.
     const storeCalls = fetchMock.mock.calls.filter(([u]) => String(u).includes("GetItems"));
     expect(storeCalls).toHaveLength(3);
     expect(lookup).toHaveBeenCalledTimes(1);
-    expect(lookup.mock.calls[0][0]).toHaveLength(SALES_MAX);
+    expect(lookup.mock.calls[0][0]).toEqual([appId]);
+  });
+
+  test("the card route converts the query parameter to a Steam app ID", async () => {
+    const card = spyOn(BusybarSteamSales, "card").mockResolvedValue({ appId: 1200, lines: [] });
+    try {
+      const response = await getBusybarSteamSales.handle(
+        new Request(
+          "http://localhost/busybar/steam/sales/card?steamid=76561190000000208&appid=1200",
+          {
+            headers: { "X-Steam-Key": KEY },
+          },
+        ),
+      );
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ appId: 1200, lines: [] });
+      expect(card.mock.calls[0][2]).toBe(1200);
+    } finally {
+      card.mockRestore();
+    }
   });
 
   test("prices in the country the bar asks from when the profile hides its own", async () => {
@@ -170,12 +200,7 @@ describe("BusybarSteamSales", () => {
       GetPlayerSummaries: () => json({ response: { players: [{}] } }),
     }) as unknown as typeof fetch;
     // the fake store checks country_code is NL
-    const sales = await BusybarSteamSales.sales(
-      KEY,
-      "76561190000000204",
-      async () => new Map(),
-      "NL",
-    );
+    const sales = await BusybarSteamSales.sales(KEY, "76561190000000204", "NL");
     expect(sales.games.length).toBeGreaterThan(0);
   });
 
@@ -183,16 +208,18 @@ describe("BusybarSteamSales", () => {
     globalThis.fetch = steam(0, {
       GetWishlist: () => new Response("Unauthorized", { status: 401 }),
     }) as unknown as typeof fetch;
-    const sales = await BusybarSteamSales.sales(KEY, "76561190000000202", async () => new Map());
+    const sales = await BusybarSteamSales.sales(KEY, "76561190000000202");
     expect(sales).toEqual({ total: 0, summary: null, games: [], private: true });
   });
 
   test("a catalog that fails leaves cards with names only", async () => {
     globalThis.fetch = steam(9) as unknown as typeof fetch;
-    const sales = await BusybarSteamSales.sales(KEY, "76561190000000203", async () => {
+    const id = "76561190000000203";
+    const sales = await BusybarSteamSales.sales(KEY, id);
+    const card = await BusybarSteamSales.card(KEY, id, sales.games[0].appId, async () => {
       throw new Error("database down");
     });
-    expect(sales.games.length).toBeGreaterThan(0);
-    expect(sales.games.every((g) => g.card.length === 1 && g.card[0].kind === "title")).toBe(true);
+    expect(card.lines).toHaveLength(1);
+    expect(card.lines[0].kind).toBe("title");
   });
 });

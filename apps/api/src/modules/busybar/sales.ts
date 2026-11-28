@@ -1,5 +1,6 @@
 import { ascii, fit, textWidth, wrap, type BarFont } from "@/modules/busybar/fonts";
 import { cacheKey, iconOf, memo, steamGet, SteamPrivateError } from "@/modules/busybar/service";
+import { NotFoundError } from "@/utils/errors";
 
 // The BUSY Bar's Sales tab: games on the caller's Steam wishlist that are on sale now, the biggest discount first,
 // each with a card of what the catalog knows about it. Everything is laid out here, with the bar's own font widths,
@@ -41,6 +42,7 @@ export interface BusybarCardLine {
 }
 
 export interface BusybarSaleGame {
+  appId: number;
   name: string;
   /** "-90%" */
   discount: string;
@@ -48,8 +50,6 @@ export interface BusybarSaleGame {
   price: string;
   /** Steam's icon as XPM2 14×14 */
   icon: string | null;
-  /** The card's lines in order; a title in bold or normal fills a screen on its own, the others go two to a screen */
-  card: BusybarCardLine[];
 }
 
 export interface BusybarSales {
@@ -170,7 +170,6 @@ export const cardLines = (name: string, facts: CatalogFacts | undefined): Busyba
 const askSales = async (
   apiKey: string,
   steamId: string,
-  lookup: FactsLookup,
   fromCountry: string | null,
 ): Promise<BusybarSales> => {
   // Prices in the profile's currency: its country when public, else the country the bar asks from, else US dollars
@@ -226,20 +225,15 @@ const askSales = async (
     .toSorted((a, b) => b.pct - a.pct || a.name.localeCompare(b.name));
 
   const shown = onSale.slice(0, SALES_MAX);
-  // A catalog that cannot be read leaves the cards with names only; the sales are still served
-  const [facts, icons] = await Promise.all([
-    lookup(shown.map((g) => g.appId)).catch(() => new Map<number, CatalogFacts>()),
-    Promise.all(shown.map((g) => iconOf(g.appId, g.icon))),
-  ]);
-
+  const icons = await Promise.all(shown.map((g) => iconOf(g.appId, g.icon)));
   const games = shown.map((g, k): BusybarSaleGame => {
     const discount = `-${g.pct}%`;
     return {
+      appId: g.appId,
       name: g.name,
       discount,
       price: priceBeside(discount, g.price),
       icon: icons[k],
-      card: cardLines(g.name, facts.get(g.appId)),
     };
   });
   return {
@@ -253,19 +247,26 @@ const askSales = async (
 const salesMemo = memo<BusybarSales>(() => SALES_TTL_MS);
 
 export abstract class BusybarSteamSales {
-  /** Games on the caller's wishlist on sale now, the biggest discount first, each with its card */
-  /**
-   * `fromCountry`: the two-letter country the request comes from (Cloudflare's CF-IPCountry), for prices when the
-   * Steam profile does not show its country
-   */
-  static sales(
+  /** Games on the caller's wishlist on sale now, the biggest discount first. */
+  static sales(apiKey: string, steamId: string, fromCountry: string | null = null) {
+    return salesMemo(`${cacheKey(apiKey, steamId)}:${fromCountry ?? ""}`, () =>
+      askSales(apiKey, steamId, fromCountry),
+    );
+  }
+
+  static async card(
     apiKey: string,
     steamId: string,
+    appId: number,
     lookup: FactsLookup,
     fromCountry: string | null = null,
-  ): Promise<BusybarSales> {
-    return salesMemo(cacheKey(apiKey, steamId), () =>
-      askSales(apiKey, steamId, lookup, fromCountry),
-    );
+  ) {
+    const sales = await this.sales(apiKey, steamId, fromCountry);
+    const game = sales.games.find((g) => g.appId === appId);
+    if (!game) throw new NotFoundError("Game is no longer in the sale list");
+
+    // The title still works when the catalog is unavailable or has no entry for this game.
+    const facts = await lookup([appId]).catch(() => null);
+    return { appId, lines: cardLines(game.name, facts?.get(appId)) };
   }
 }
