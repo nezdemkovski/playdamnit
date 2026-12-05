@@ -1,6 +1,6 @@
 import { visibleAuthor, requireVisibleAuthor } from "@/modules/moderation/visibility";
 import { checkPublicText } from "@/modules/moderation/filter";
-import { and, count, desc, eq, ilike, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, ilike, isNotNull, or, sql } from "drizzle-orm";
 
 import { db as postgresDb } from "@/db/postgres";
 import {
@@ -310,6 +310,8 @@ export abstract class UserService {
     const q = opts.q?.trim();
     const where = and(
       visibleAuthor(user.id, opts.viewerId),
+      // Apple sign-in can create an account before the member chooses a public handle.
+      isNotNull(user.username),
       q ? or(ilike(user.username, `%${q}%`), ilike(user.name, `%${q}%`)) : undefined,
     );
     const sort = opts.sort ?? UserSort.Games;

@@ -187,6 +187,42 @@ describe.skipIf(!TEST_URL)("social features (integration)", () => {
     await UserGameService.updateUserGame("alice", GAME, { allowReactions: true });
   });
 
+  test("community only lists accounts after they choose a username", async () => {
+    const { getUsers } = await import("@/routes/users/GET");
+    await pg.query(
+      `insert into "user" (id, name, email) values ('unfinished', 'New Member', 'new@example.com')`,
+    );
+
+    try {
+      const request = (query: string) =>
+        getUsers.handle(new Request(`http://localhost/users?${query}`));
+
+      const firstPage = await request("sort=newest&limit=1&offset=0");
+      expect(firstPage.status).toBe(200);
+      expect(await firstPage.json()).toMatchObject({
+        results: [{ username: expect.any(String) }],
+        meta: { total: 3, limit: 1, offset: 0 },
+      });
+
+      const search = await request("q=New+Member");
+      expect(search.status).toBe(200);
+      expect(await search.json()).toEqual({
+        results: [],
+        meta: { total: 0, limit: 30, offset: 0 },
+      });
+
+      await pg.query(`update "user" set username = 'newmember' where id = 'unfinished'`);
+      const completed = await request("q=New+Member");
+      expect(completed.status).toBe(200);
+      expect(await completed.json()).toMatchObject({
+        results: [{ name: "New Member", username: "newmember" }],
+        meta: { total: 1, limit: 30, offset: 0 },
+      });
+    } finally {
+      await pg.query(`delete from "user" where id = 'unfinished'`);
+    }
+  });
+
   test("follow, connections, community search, feed and the follow notification", async () => {
     // The write answers with the follower count the profile shows, after it
     expect(await UserService.follow("bob", "alice")).toEqual({ following: true, followers: 1 });
