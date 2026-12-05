@@ -160,4 +160,91 @@ describe.skipIf(!url)("BUSY Bar device authorization", () => {
       card.mockRestore();
     }
   });
+
+  test("pairs a verified Steam identity without a Playdamnit user and lets the same Steam account manage it later", async () => {
+    const directSteamId = "76561198000000004";
+    const response = await post("device/code", { client_id: clientId, scope: "busybar:read" });
+    expect(response.status).toBe(200);
+    ({ device_code: deviceCode, user_code: userCode } = z
+      .object({ device_code: z.string(), user_code: z.string() })
+      .parse(await response.json()));
+    const start = await request("/busybar/pair/steam?code=" + userCode);
+    expect(start.status).toBe(302);
+    const redirect = new URL(start.headers.get("location")!);
+    expect(redirect.origin).toBe("https://steamcommunity.com");
+    const browserCookie = start.headers
+      .getSetCookie()
+      .map((entry) => entry.split(";")[0])
+      .join("; ");
+    expect(browserCookie).toContain("busybar_steam_pair=");
+    const callback = new URL(redirect.searchParams.get("openid.return_to")!);
+    const identity = "https://steamcommunity.com/openid/id/" + directSteamId;
+    callback.searchParams.set("openid.return_to", callback.toString());
+    callback.searchParams.set("openid.op_endpoint", "https://steamcommunity.com/openid/login");
+    callback.searchParams.set("openid.mode", "id_res");
+    callback.searchParams.set("openid.identity", identity);
+    callback.searchParams.set("openid.claimed_id", identity);
+    callback.searchParams.set("openid.response_nonce", "fixture-once");
+    callback.searchParams.set(
+      "openid.signed",
+      "return_to,op_endpoint,claimed_id,identity,response_nonce",
+    );
+    const path = callback.pathname.slice("/api".length) + callback.search;
+
+    const fixtureFetch = Object.assign(
+      async (input: string | Request | URL, init?: RequestInit) => {
+        expect(String(input)).toBe("https://steamcommunity.com/openid/login");
+        const body = new URLSearchParams(String(init?.body));
+        expect(body.get("openid.mode")).toBe("check_authentication");
+        expect(body.get("openid.claimed_id")).toBe(identity);
+        return new Response("is_valid:true");
+      },
+      globalThis.fetch,
+    );
+    const check = spyOn(globalThis, "fetch").mockImplementation(fixtureFetch);
+    try {
+      const wrongBrowser = await request(path, { headers: { cookie: "busybar_steam_pair=other" } });
+      expect(wrongBrowser.headers.get("location")).toContain("pairing=failed");
+      const wrongReturn = new URL(callback);
+      wrongReturn.searchParams.set("openid.return_to", origin + callback.pathname);
+      const mismatch = await request(
+        wrongReturn.pathname.slice("/api".length) + wrongReturn.search,
+        {
+          headers: { cookie: browserCookie },
+        },
+      );
+      expect(mismatch.headers.get("location")).toContain("pairing=failed");
+      expect(check).not.toHaveBeenCalled();
+
+      const approved = await request(path, { headers: { cookie: browserCookie } });
+      expect(approved.headers.get("location")).toBe(origin + "/device?pairing=connected");
+      const token = await redeem();
+      expect(token.status).toBe(200);
+      const { access_token } = z.object({ access_token: z.string() }).parse(await token.json());
+      const stored = await pg.query("select user_id from busybar_device where steam_id = $1", [
+        directSteamId,
+      ]);
+      expect(stored.rows).toEqual([{ user_id: null }]);
+      const headers = { authorization: "Bearer " + access_token };
+      const { busybarSteamId } = await import("@/modules/busybar/device");
+      expect(await busybarSteamId(headers.authorization)).toBe(directSteamId);
+      expect((await request("/me/busybar", { headers })).status).toBe(401);
+
+      // An account linked to a different Steam ID cannot disconnect this bar.
+      expect(
+        (await request("/me/busybar", { method: "DELETE", headers: { cookie, origin } })).status,
+      ).toBe(204);
+      expect(await busybarSteamId(headers.authorization)).toBe(directSteamId);
+      // The site's existing Steam Connect stores the verified ID on the account.
+      await pg.query('update "user" set steam_id = $1 where email = $2', [directSteamId, email]);
+      expect(
+        (await request("/me/busybar", { method: "DELETE", headers: { cookie, origin } })).status,
+      ).toBe(204);
+      expect(await busybarSteamId(headers.authorization)).toBeNull();
+      expect((await redeem()).status).toBe(400);
+    } finally {
+      check.mockRestore();
+      await pg.query("delete from busybar_device where steam_id = $1", [directSteamId]);
+    }
+  });
 });

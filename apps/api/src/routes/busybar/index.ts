@@ -8,6 +8,7 @@ import { BusybarService, BusybarSteamLive } from "@/modules/busybar/service";
 import { HttpHeader } from "@/utils/enums";
 import { ServiceUnavailableError } from "@/utils/errors";
 import { createRateLimiter } from "@/utils/rateLimit";
+import { steamPairingRoutes } from "./steam-pairing";
 
 const rateLimit = (limit: number) => createRateLimiter({ limit, windowMs: 10 * 60_000 });
 const profileLimit = rateLimit(10);
@@ -36,6 +37,7 @@ const deviceAuth = new Elysia({ name: "busybar-device-auth" }).macro({
 
 export const busybarRoutes = new Elysia()
   .use(betterAuth)
+  .use(steamPairingRoutes)
   .use(deviceAuth)
   .get("/me/busybar", { auth: true }, async ({ user }) => ({
     steamLinked: Boolean(await linkedSteamId(user.id)),

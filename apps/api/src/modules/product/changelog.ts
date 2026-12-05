@@ -3,6 +3,29 @@ import { ChangeKind, ProductPlatform } from "./model";
 /** The single release history for web and native clients. */
 const releases = [
   {
+    version: "0.1.81",
+    date: "2026-12-05",
+    platform: ProductPlatform.Web,
+    changes: [
+      {
+        kind: ChangeKind.New,
+        titles: {
+          en: "Connect your BUSY Bar directly through Steam",
+          ru: "Подключайте BUSY Bar напрямую через Steam",
+          es: "Conecta tu BUSY Bar directamente mediante Steam",
+          ja: "Steam から直接 BUSY Bar を接続できます",
+          "zh-Hans": "直接通过 Steam 连接 BUSY Bar",
+          "pt-BR": "Conecte seu BUSY Bar diretamente pelo Steam",
+          de: "Verbinde deine BUSY Bar direkt über Steam",
+          fr: "Associe ta BUSY Bar directement via Steam",
+          ko: "Steam을 통해 BUSY Bar를 바로 연결하세요",
+          pl: "Połącz BUSY Bar bezpośrednio przez Steam",
+          "zh-Hant": "直接透過 Steam 連接 BUSY Bar",
+        },
+      },
+    ],
+  },
+  {
     version: "0.1.79",
     date: "2026-12-05",
     platform: ProductPlatform.Web,

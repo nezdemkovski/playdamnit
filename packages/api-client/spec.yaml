@@ -4138,6 +4138,35 @@ paths:
                   error: { type: string }
                   error_description: { type: string }
 
+  /api/busybar/pair/steam:
+    get:
+      operationId: startBusybarSteamPairing
+      tags: [Busybar]
+      summary: Start Steam sign-in for a code displayed on a BUSY Bar
+      parameters:
+        - name: code
+          in: query
+          required: true
+          schema:
+            type: string
+            pattern: "^[A-Z0-9]{8}$"
+      responses:
+        "302":
+          description: Redirect to Steam or return to the pairing page if the code expired
+        "400":
+          description: Invalid code format
+        "429":
+          description: Too many pairing attempts
+
+  /api/busybar/pair/steam/callback:
+    get:
+      operationId: finishBusybarSteamPairing
+      tags: [Busybar]
+      summary: Verify the Steam OpenID assertion and return to the pairing page
+      responses:
+        "302":
+          description: Pairing result on the Playdamnit website
+
   /api/busybar/profile:
     get:
       operationId: getApiBusybarSteamProfile

@@ -2,7 +2,6 @@ import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthEndpoint } from "better-auth/api";
 import {
   deviceAuthorization,
-  redeemDeviceCode,
   type DeviceAuthorizationGrant,
 } from "better-auth/plugins/device-authorization";
 import { z } from "zod";
@@ -10,11 +9,9 @@ import {
   BUSYBAR_CLIENT,
   BUSYBAR_SCOPE,
   clearExpiredBusybarGrants,
-  issueBusybarToken,
-  linkedSteamId,
+  redeemBusybarGrant,
 } from "@/modules/busybar/device";
 
-const deny = () => new APIError("BAD_REQUEST", { error: "access_denied" });
 const invalidGrant = () => new APIError("BAD_REQUEST", { error: "invalid_grant" });
 
 export const busybarDeviceAuthorization = () =>
@@ -64,28 +61,12 @@ export const busybarTokenGrant = () =>
           }),
         },
         async (ctx) => {
-          const { claimedDeviceCode, redemptionContext } = await redeemDeviceCode({
-            ctx,
-            deviceCode: ctx.body.device_code,
-            authorizeRedemption: (code) => {
-              if (code.clientId !== BUSYBAR_CLIENT || code.scope !== BUSYBAR_SCOPE) {
-                throw invalidGrant();
-              }
-              return {
-                ownershipWhere: { field: "clientId", value: BUSYBAR_CLIENT },
-                context: null,
-              };
-            },
-            prepareRedemption: async (code) => {
-              const steamId = code.userId && (await linkedSteamId(code.userId));
-              if (!steamId) throw deny();
-              return steamId;
-            },
-          });
+          const result = await redeemBusybarGrant(ctx.body.device_code);
+          if (result.error) throw new APIError("BAD_REQUEST", { error: result.error });
           ctx.setHeader("Cache-Control", "no-store");
           ctx.setHeader("Pragma", "no-cache");
           return ctx.json({
-            ...(await issueBusybarToken(claimedDeviceCode.userId, redemptionContext)),
+            ...result,
             token_type: "Bearer",
             scope: BUSYBAR_SCOPE,
           });

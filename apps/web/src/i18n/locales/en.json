@@ -1,17 +1,14 @@
 {
   "device": {
     "title": "Connect your BUSY Bar",
-    "linkSteam": "Link Steam to your Play, damn it! account before connecting your bar.",
+    "steamInstructions": "Use the code on the bar in front of you. Signing in through Steam connects that bar to your Steam activity, friends, and wishlist deals.",
     "code": "Enter the code shown on your BUSY Bar",
-    "continue": "Continue",
-    "approval": "Approve code {{code}} only if it matches the bar in front of you. The bar can read your Steam activity, friends, and wishlist deals through Play, damn it!",
-    "approve": "Connect bar",
-    "deny": "Deny",
+    "signInSteam": "Sign in through Steam",
     "approved": "BUSY Bar connected. You can return to your bar.",
-    "denied": "Connection denied.",
     "disconnect": "Disconnect all BUSY Bars",
     "disconnected": "All BUSY Bars disconnected.",
     "invalidCode": "This code is invalid or expired. Open the app on your bar for a new code.",
+    "steamFailed": "Steam sign-in could not be verified. Enter the code from your bar and try again.",
     "requestFailed": "Could not connect to Play, damn it! Try again."
   },
   "app": {

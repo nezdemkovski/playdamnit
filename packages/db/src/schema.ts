@@ -92,6 +92,7 @@ export const deviceCode = pgTable(
     deviceCode: text("device_code").notNull().unique(),
     userCode: text("user_code").notNull().unique(),
     userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
+    steamId: text("steam_id"),
     expiresAt: timestamp("expires_at").notNull(),
     status: text("status").notNull(),
     lastPolledAt: timestamp("last_polled_at"),
@@ -99,21 +100,23 @@ export const deviceCode = pgTable(
     clientId: text("client_id"),
     scope: text("scope"),
   },
-  (table) => [index("device_code_expires_at_idx").on(table.expiresAt)],
+  (table) => [
+    index("device_code_expires_at_idx").on(table.expiresAt),
+    index("device_code_steam_id_idx").on(table.steamId),
+  ],
 );
 
 export const busybarDevice = pgTable(
   "busybar_device",
   {
     tokenHash: text("token_hash").primaryKey(),
-    userId: text("user_id")
-      .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
+    userId: text("user_id").references(() => user.id, { onDelete: "cascade" }),
     steamId: text("steam_id").notNull(),
     expiresAt: timestamp("expires_at").notNull(),
   },
   (table) => [
     index("busybar_device_user_id_idx").on(table.userId),
+    index("busybar_device_steam_id_idx").on(table.steamId),
     index("busybar_device_expires_at_idx").on(table.expiresAt),
   ],
 );
