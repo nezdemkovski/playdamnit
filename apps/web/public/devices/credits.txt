@@ -1,0 +1,4 @@
+busy-bar.png: BUSY logo © 2024–2026 Flipper FZCO.
+Source: https://github.com/busy-app/busybar-firmware/blob/f3aecf876b5d0009dc4a042f877eca5c8ac6e961/documentation/doxygen/logo.png
+License: https://creativecommons.org/licenses/by-sa/4.0/
+The image is unmodified. BUSY identifies a compatible device.

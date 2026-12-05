@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, gt, isNull, lt, or } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, lt, or } from "drizzle-orm";
 import { busybarDevice, deviceCode, user } from "@playdamnit/db/schema";
 import { db } from "@/db/postgres";
 
@@ -123,6 +123,34 @@ export async function busybarSteamId(authorization: string | null): Promise<stri
   if (!device || (device.userId && (await linkedSteamId(device.userId)) !== device.steamId))
     return null;
   return device.steamId;
+}
+
+export async function busybarDevicesFor(userId: string) {
+  const steamId = await linkedSteamId(userId);
+  if (!steamId) return { steamLinked: false, devices: [] };
+
+  const rows = await db
+    .select({
+      tokenHash: busybarDevice.tokenHash,
+      expiresAt: busybarDevice.expiresAt,
+    })
+    .from(busybarDevice)
+    .where(
+      and(
+        eq(busybarDevice.steamId, steamId),
+        or(isNull(busybarDevice.userId), eq(busybarDevice.userId, userId)),
+        gt(busybarDevice.expiresAt, new Date()),
+      ),
+    )
+    .orderBy(desc(busybarDevice.expiresAt), busybarDevice.tokenHash);
+
+  return {
+    steamLinked: true,
+    devices: rows.map(({ tokenHash, expiresAt }) => ({
+      id: hash("busybar-list:" + tokenHash),
+      pairedAt: new Date(expiresAt.getTime() - TOKEN_LIFETIME_SECONDS * 1000).toISOString(),
+    })),
+  };
 }
 
 export async function revokeBusybarDevices(userId: string) {

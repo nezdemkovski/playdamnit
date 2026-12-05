@@ -3,11 +3,12 @@ import { Button } from "@/components/ui/button";
 import { FeedbackSettings } from "@/components/settings/feedback";
 import { SafetySettings } from "@/components/settings/safety-settings";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { DatabaseIcon, FingerprintIcon, KeyRoundIcon, UserIcon } from "lucide-react";
+import { DatabaseIcon, FingerprintIcon, KeyRoundIcon, MonitorIcon, UserIcon } from "lucide-react";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 
 import { DataSettings } from "@/components/settings/data-settings";
+import { DeviceSettings } from "@/components/settings/devices";
 import { PasskeySettings } from "@/components/settings/passkeys";
 import { PasswordForm } from "@/components/settings/password-form";
 import { ProfileForm } from "@/components/settings/profile-form";
@@ -17,12 +18,17 @@ import { useSession } from "@/hooks/auth";
 import { SettingsTab } from "@/lib/enums";
 
 export const Route = createFileRoute("/$username_/settings")({
+  validateSearch: ({ tab }: Record<string, unknown>): { tab?: SettingsTab } => ({
+    tab: Object.values(SettingsTab).find((item) => item === tab),
+  }),
   component: SettingsPage,
 });
 
 function SettingsPage() {
   const { t } = useTranslation();
   const { username } = Route.useParams();
+  const { tab } = Route.useSearch();
+  const navigateTab = Route.useNavigate();
   const { user, isLoading } = useSession();
   const navigate = useNavigate();
   const me = useGetApiMe({ query: { enabled: !!user } });
@@ -54,8 +60,15 @@ function SettingsPage() {
       </div>
       <p className="mt-1 text-sm text-dimmed">{t("settings.subtitle")}</p>
 
-      <Tabs defaultValue={SettingsTab.Profile} className="mt-6">
-        <TabsList className="w-full justify-start overflow-x-auto">
+      <Tabs
+        value={tab ?? SettingsTab.Profile}
+        onValueChange={(value) => {
+          const selected = Object.values(SettingsTab).find((item) => item === value);
+          if (selected) void navigateTab({ search: { tab: selected }, replace: true });
+        }}
+        className="mt-6"
+      >
+        <TabsList className="grid w-full grid-cols-5 gap-1 group-data-[orientation=horizontal]/tabs:h-auto [&>[role=tab]]:h-10 [&>[role=tab]]:min-w-0 [&>[role=tab]]:px-1 [&>[role=tab]]:text-xs [&>[role=tab]]:after:hidden [&>[role=tab]_svg]:hidden sm:[&>[role=tab]]:h-8 sm:[&>[role=tab]]:text-sm sm:[&>[role=tab]_svg]:block">
           <TabsTrigger value={SettingsTab.Profile}>
             <UserIcon /> {t("settings.tabs.profile")}
           </TabsTrigger>
@@ -67,6 +80,9 @@ function SettingsPage() {
           </TabsTrigger>
           <TabsTrigger value={SettingsTab.Data}>
             <DatabaseIcon /> {t("settings.tabs.data")}
+          </TabsTrigger>
+          <TabsTrigger value={SettingsTab.Devices}>
+            <MonitorIcon /> {t("settings.tabs.devices")}
           </TabsTrigger>
         </TabsList>
         <TabsContent value={SettingsTab.Profile} className="mt-8">
@@ -81,6 +97,9 @@ function SettingsPage() {
         </TabsContent>
         <TabsContent value={SettingsTab.Data} className="mt-8">
           <DataSettings username={user.username ?? ""} />
+        </TabsContent>
+        <TabsContent value={SettingsTab.Devices} className="mt-8">
+          <DeviceSettings username={username} />
         </TabsContent>
       </Tabs>
       <FeedbackSettings />

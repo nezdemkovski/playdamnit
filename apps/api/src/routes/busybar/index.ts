@@ -2,7 +2,12 @@ import { Elysia, t } from "elysia";
 import { getConfig } from "@/config";
 import { betterAuth, UNAUTHORIZED } from "@/lib/betterAuth";
 import { catalogFacts } from "@/modules/busybar/catalog";
-import { busybarSteamId, linkedSteamId, revokeBusybarDevices } from "@/modules/busybar/device";
+import {
+  busybarDevicesFor,
+  busybarSteamId,
+  linkedSteamId,
+  revokeBusybarDevices,
+} from "@/modules/busybar/device";
 import { BusybarSteamSales } from "@/modules/busybar/sales";
 import { BusybarService, BusybarSteamLive } from "@/modules/busybar/service";
 import { HttpHeader } from "@/utils/enums";
@@ -39,6 +44,10 @@ export const busybarRoutes = new Elysia()
   .use(betterAuth)
   .use(steamPairingRoutes)
   .use(deviceAuth)
+  .get("/me/devices", { auth: true }, ({ user, set }) => {
+    set.headers[HttpHeader.CacheControl] = "private, no-store";
+    return busybarDevicesFor(user.id);
+  })
   .get("/me/busybar", { auth: true }, async ({ user }) => ({
     steamLinked: Boolean(await linkedSteamId(user.id)),
   }))

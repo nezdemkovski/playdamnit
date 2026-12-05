@@ -240,6 +240,11 @@ describe.skipIf(!url)("BUSY Bar device authorization", () => {
       expect(await busybarSteamId(headers.authorization)).toBe(directSteamId);
       expect((await request("/me/busybar", { headers })).status).toBe(401);
 
+      const accountHeaders = { cookie, origin };
+      expect((await request("/me/devices", { headers })).status).toBe(401);
+      const otherDevices = await request("/me/devices", { headers: accountHeaders });
+      expect(await otherDevices.json()).toEqual({ steamLinked: true, devices: [] });
+
       // An account linked to a different Steam ID cannot disconnect this bar.
       expect(
         (await request("/me/busybar", { method: "DELETE", headers: { cookie, origin } })).status,
@@ -247,6 +252,16 @@ describe.skipIf(!url)("BUSY Bar device authorization", () => {
       expect(await busybarSteamId(headers.authorization)).toBe(directSteamId);
       // The site's existing Steam Connect stores the verified ID on the account.
       await pg.query('update "user" set steam_id = $1 where email = $2', [directSteamId, email]);
+      await pg.query(
+        "insert into busybar_device (token_hash, steam_id, expires_at) values ('fixture-expired', $1, now() - interval '1 day')",
+        [directSteamId],
+      );
+      const devices = await request("/me/devices", { headers: accountHeaders });
+      expect(devices.headers.get("cache-control")).toBe("private, no-store");
+      expect(await devices.json()).toEqual({
+        steamLinked: true,
+        devices: [{ id: expect.any(String), pairedAt: expect.any(String) }],
+      });
       expect(
         (await request("/me/busybar", { method: "DELETE", headers: { cookie, origin } })).status,
       ).toBe(204);

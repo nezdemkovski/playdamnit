@@ -3,6 +3,29 @@ import { ChangeKind, ProductPlatform } from "./model";
 /** The single release history for web and native clients. */
 const releases = [
   {
+    version: "0.1.83",
+    date: "2026-12-05",
+    platform: ProductPlatform.Web,
+    changes: [
+      {
+        kind: ChangeKind.New,
+        titles: {
+          en: "See your paired BUSY Bars in Settings under Devices",
+          ru: "Привязанные BUSY Bar теперь видны в настройках, во вкладке «Устройства»",
+          es: "Consulta tus BUSY Bar vinculados en la sección Dispositivos de Ajustes",
+          ja: "設定の「デバイス」でペアリング済みの BUSY Bar を確認できます",
+          "zh-Hans": "在设置的“设备”页面查看已配对的 BUSY Bar",
+          "pt-BR": "Veja seus BUSY Bars pareados na seção Dispositivos dos Ajustes",
+          de: "Sieh dir deine gekoppelten BUSY Bars unter Geräte in den Einstellungen an",
+          fr: "Retrouve tes BUSY Bar associés dans la section Appareils des réglages",
+          ko: "설정의 기기 탭에서 연결한 BUSY Bar를 확인하세요",
+          pl: "Sprawdzaj sparowane BUSY Bar w zakładce Urządzenia w ustawieniach",
+          "zh-Hant": "在設定的「裝置」頁面查看已配對的 BUSY Bar",
+        },
+      },
+    ],
+  },
+  {
     version: "0.1.81",
     date: "2026-12-05",
     platform: ProductPlatform.Web,

@@ -4062,6 +4062,34 @@ paths:
                   default: false
                   description: Whether to overwrite existing games in the library
 
+  /api/me/devices:
+    get:
+      operationId: getApiMeDevices
+      tags: [Busybar]
+      summary: List BUSY Bars paired to the signed-in member's linked Steam account
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: The member's active device registrations
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [steamLinked, devices]
+                properties:
+                  steamLinked: { type: boolean }
+                  devices:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, pairedAt]
+                      properties:
+                        id: { type: string }
+                        pairedAt: { type: string, format: date-time }
+        "401":
+          description: Authentication required
+
   /api/me/busybar:
     get:
       operationId: getBusybarLink

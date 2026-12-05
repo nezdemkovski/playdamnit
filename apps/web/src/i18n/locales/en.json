@@ -601,7 +601,19 @@
       "profile": "Profile",
       "account": "Account",
       "passkeys": "Passkeys",
-      "data": "Data"
+      "data": "Data",
+      "devices": "Devices"
+    },
+    "devices": {
+      "connect": "Connect a BUSY Bar",
+      "linkSteam": "Link Steam to see your paired bars.",
+      "empty": "No bars paired yet",
+      "emptyHint": "Your BUSY Bar will show up here once you pair it.",
+      "paired": "Paired",
+      "pairedOn": "Paired {{date}}",
+      "loading": "Loading devices…",
+      "error": "Couldn’t load your devices.",
+      "retry": "Try again"
     },
     "profile": {
       "uploadAvatar": "Upload avatar",

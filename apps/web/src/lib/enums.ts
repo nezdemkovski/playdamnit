@@ -40,6 +40,7 @@ export enum SettingsTab {
   Account = "account",
   Passkeys = "passkeys",
   Data = "data",
+  Devices = "devices",
 }
 
 /** What a library write did, for the toast copy */
