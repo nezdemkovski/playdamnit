@@ -260,7 +260,7 @@ describe.skipIf(!url)("BUSY Bar device authorization", () => {
       expect(devices.headers.get("cache-control")).toBe("private, no-store");
       expect(await devices.json()).toEqual({
         steamLinked: true,
-        devices: [{ id: expect.any(String), pairedAt: expect.any(String) }],
+        devices: [{ id: expect.any(String), kind: "busy-bar", pairedAt: expect.any(String) }],
       });
       expect(
         (await request("/me/busybar", { method: "DELETE", headers: { cookie, origin } })).status,

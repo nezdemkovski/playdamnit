@@ -3,7 +3,7 @@ import { ChangeKind, ProductPlatform } from "./model";
 /** The single release history for web and native clients. */
 const releases = [
   {
-    version: "0.1.83",
+    version: "0.1.84",
     date: "2026-12-05",
     platform: ProductPlatform.Web,
     changes: [

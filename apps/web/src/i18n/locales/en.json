@@ -605,10 +605,12 @@
       "devices": "Devices"
     },
     "devices": {
-      "connect": "Connect a BUSY Bar",
-      "linkSteam": "Link Steam to see your paired bars.",
-      "empty": "No bars paired yet",
-      "emptyHint": "Your BUSY Bar will show up here once you pair it.",
+      "add": "Add device",
+      "choose": "Choose a device to add.",
+      "steamSetup": "Set up with Steam",
+      "linkSteam": "Link Steam to see your paired BUSY Bars.",
+      "empty": "No devices paired yet",
+      "emptyHint": "Paired devices show up here.",
       "paired": "Paired",
       "pairedOn": "Paired {{date}}",
       "loading": "Loading devices…",

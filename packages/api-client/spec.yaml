@@ -14,6 +14,10 @@ components:
       name: better-auth.session_token
 
   schemas:
+    PairedDeviceKind:
+      type: string
+      enum: [busy-bar]
+      x-enumNames: [BusyBar]
     FeedbackKind:
       type: string
       enum: [bug, feature]
@@ -4066,7 +4070,7 @@ paths:
     get:
       operationId: getApiMeDevices
       tags: [Busybar]
-      summary: List BUSY Bars paired to the signed-in member's linked Steam account
+      summary: List devices paired to the signed-in member
       security:
         - cookieAuth: []
       responses:
@@ -4083,9 +4087,10 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [id, pairedAt]
+                      required: [id, kind, pairedAt]
                       properties:
                         id: { type: string }
+                        kind: { $ref: "#/components/schemas/PairedDeviceKind" }
                         pairedAt: { type: string, format: date-time }
         "401":
           description: Authentication required

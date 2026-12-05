@@ -9,6 +9,10 @@ export const BUSYBAR_SCOPE = "busybar:read";
 const TOKEN_LIFETIME_SECONDS = 90 * 24 * 60 * 60;
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");
 
+enum PairedDeviceKind {
+  BusyBar = "busy-bar",
+}
+
 enum DeviceCodeStatus {
   Pending = "pending",
   Approved = "approved",
@@ -148,6 +152,7 @@ export async function busybarDevicesFor(userId: string) {
     steamLinked: true,
     devices: rows.map(({ tokenHash, expiresAt }) => ({
       id: hash("busybar-list:" + tokenHash),
+      kind: PairedDeviceKind.BusyBar,
       pairedAt: new Date(expiresAt.getTime() - TOKEN_LIFETIME_SECONDS * 1000).toISOString(),
     })),
   };
