@@ -7,6 +7,7 @@ import {
 import { z } from "zod";
 import {
   BUSYBAR_CLIENT,
+  BUSYBAR_PAGE,
   BUSYBAR_SCOPE,
   clearExpiredBusybarGrants,
   redeemBusybarGrant,
@@ -16,7 +17,7 @@ const invalidGrant = () => new APIError("BAD_REQUEST", { error: "invalid_grant" 
 
 export const busybarDeviceAuthorization = () =>
   deviceAuthorization<DeviceAuthorizationGrant>({
-    verificationUri: "/device",
+    verificationUri: BUSYBAR_PAGE,
     userCodeLength: 8,
     expiresIn: "10m",
     validateClient: (id) => id === BUSYBAR_CLIENT,

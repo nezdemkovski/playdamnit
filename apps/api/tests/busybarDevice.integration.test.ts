@@ -83,9 +83,19 @@ describe.skipIf(!url)("BUSY Bar device authorization", () => {
     expect(forged.status).toBe(400);
     const response = await post("device/code", { client_id: clientId, scope: "busybar:read" });
     expect(response.status).toBe(200);
-    ({ device_code: deviceCode, user_code: userCode } = z
-      .object({ device_code: z.string(), user_code: z.string() })
-      .parse(await response.json()));
+    const grant = z
+      .object({
+        device_code: z.string(),
+        user_code: z.string(),
+        verification_uri: z.string(),
+        verification_uri_complete: z.string(),
+      })
+      .parse(await response.json());
+    const verifyUrl = new URL(grant.verification_uri_complete);
+    expect(grant.verification_uri).toBe(origin + "/busybar");
+    expect(verifyUrl.pathname).toBe("/busybar");
+    expect(verifyUrl.searchParams.get("user_code")).toBe(grant.user_code);
+    ({ device_code: deviceCode, user_code: userCode } = grant);
     const pending = await redeem();
     expect({ status: pending.status, body: await pending.json() }).toMatchObject({
       status: 400,
@@ -217,7 +227,7 @@ describe.skipIf(!url)("BUSY Bar device authorization", () => {
       expect(check).not.toHaveBeenCalled();
 
       const approved = await request(path, { headers: { cookie: browserCookie } });
-      expect(approved.headers.get("location")).toBe(origin + "/device?pairing=connected");
+      expect(approved.headers.get("location")).toBe(origin + "/busybar?pairing=connected");
       const token = await redeem();
       expect(token.status).toBe(200);
       const { access_token } = z.object({ access_token: z.string() }).parse(await token.json());

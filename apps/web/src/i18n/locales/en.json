@@ -1,9 +1,9 @@
 {
   "device": {
     "title": "Connect your BUSY Bar",
-    "steamInstructions": "Use the code on the bar in front of you. Signing in through Steam connects that bar to your Steam activity, friends, and wishlist deals.",
-    "code": "Enter the code shown on your BUSY Bar",
-    "signInSteam": "Sign in through Steam",
+    "steamInstructions": "Enter the code on your bar, then sign in with Steam.",
+    "code": "Pairing code",
+    "signInSteam": "Sign in with Steam",
     "approved": "BUSY Bar connected. You can return to your bar.",
     "disconnect": "Disconnect all BUSY Bars",
     "disconnected": "All BUSY Bars disconnected.",

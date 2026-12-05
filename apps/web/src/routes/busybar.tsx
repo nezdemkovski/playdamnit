@@ -15,7 +15,7 @@ enum PairingResult {
   InvalidCode = "invalid-code",
 }
 
-export const Route = createFileRoute("/device")({
+export const Route = createFileRoute("/busybar")({
   validateSearch: ({ pairing }: Record<string, unknown>) => ({
     pairing: Object.values(PairingResult).find((result) => result === pairing),
   }),

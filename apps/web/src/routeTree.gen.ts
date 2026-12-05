@@ -12,11 +12,11 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as UsernameRouteImport } from './routes/$username'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as BusybarRouteImport } from './routes/busybar'
 import { Route as CalendarRouteImport } from './routes/calendar'
 import { Route as ChangelogRouteImport } from './routes/changelog'
 import { Route as ChartsRouteImport } from './routes/charts'
 import { Route as CommunityRouteImport } from './routes/community'
-import { Route as DeviceRouteImport } from './routes/device'
 import { Route as NotificationsRouteImport } from './routes/notifications'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as SearchRouteImport } from './routes/search'
@@ -49,6 +49,11 @@ const AuthRoute = AuthRouteImport.update({
   path: '/auth',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BusybarRoute = BusybarRouteImport.update({
+  id: '/busybar',
+  path: '/busybar',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CalendarRoute = CalendarRouteImport.update({
   id: '/calendar',
   path: '/calendar',
@@ -67,11 +72,6 @@ const ChartsRoute = ChartsRouteImport.update({
 const CommunityRoute = CommunityRouteImport.update({
   id: '/community',
   path: '/community',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DeviceRoute = DeviceRouteImport.update({
-  id: '/device',
-  path: '/device',
   getParentRoute: () => rootRouteImport,
 } as any)
 const NotificationsRoute = NotificationsRouteImport.update({
@@ -159,11 +159,11 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/$username': typeof UsernameRouteWithChildren
   '/auth': typeof AuthRoute
+  '/busybar': typeof BusybarRoute
   '/calendar': typeof CalendarRoute
   '/changelog': typeof ChangelogRoute
   '/charts': typeof ChartsRoute
   '/community': typeof CommunityRoute
-  '/device': typeof DeviceRoute
   '/notifications': typeof NotificationsRoute
   '/privacy': typeof PrivacyRoute
   '/search': typeof SearchRoute
@@ -184,11 +184,11 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/busybar': typeof BusybarRoute
   '/calendar': typeof CalendarRoute
   '/changelog': typeof ChangelogRoute
   '/charts': typeof ChartsRoute
   '/community': typeof CommunityRoute
-  '/device': typeof DeviceRoute
   '/notifications': typeof NotificationsRoute
   '/privacy': typeof PrivacyRoute
   '/search': typeof SearchRoute
@@ -211,11 +211,11 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/$username': typeof UsernameRouteWithChildren
   '/auth': typeof AuthRoute
+  '/busybar': typeof BusybarRoute
   '/calendar': typeof CalendarRoute
   '/changelog': typeof ChangelogRoute
   '/charts': typeof ChartsRoute
   '/community': typeof CommunityRoute
-  '/device': typeof DeviceRoute
   '/notifications': typeof NotificationsRoute
   '/privacy': typeof PrivacyRoute
   '/search': typeof SearchRoute
@@ -239,11 +239,11 @@ export interface FileRouteTypes {
     | '/'
     | '/$username'
     | '/auth'
+    | '/busybar'
     | '/calendar'
     | '/changelog'
     | '/charts'
     | '/community'
-    | '/device'
     | '/notifications'
     | '/privacy'
     | '/search'
@@ -264,11 +264,11 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/auth'
+    | '/busybar'
     | '/calendar'
     | '/changelog'
     | '/charts'
     | '/community'
-    | '/device'
     | '/notifications'
     | '/privacy'
     | '/search'
@@ -290,11 +290,11 @@ export interface FileRouteTypes {
     | '/'
     | '/$username'
     | '/auth'
+    | '/busybar'
     | '/calendar'
     | '/changelog'
     | '/charts'
     | '/community'
-    | '/device'
     | '/notifications'
     | '/privacy'
     | '/search'
@@ -317,11 +317,11 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   UsernameRoute: typeof UsernameRouteWithChildren
   AuthRoute: typeof AuthRoute
+  BusybarRoute: typeof BusybarRoute
   CalendarRoute: typeof CalendarRoute
   ChangelogRoute: typeof ChangelogRoute
   ChartsRoute: typeof ChartsRoute
   CommunityRoute: typeof CommunityRoute
-  DeviceRoute: typeof DeviceRoute
   NotificationsRoute: typeof NotificationsRoute
   PrivacyRoute: typeof PrivacyRoute
   SearchRoute: typeof SearchRoute
@@ -356,6 +356,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/busybar': {
+      id: '/busybar'
+      path: '/busybar'
+      fullPath: '/busybar'
+      preLoaderRoute: typeof BusybarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/calendar': {
       id: '/calendar'
       path: '/calendar'
@@ -382,13 +389,6 @@ declare module '@tanstack/react-router' {
       path: '/community'
       fullPath: '/community'
       preLoaderRoute: typeof CommunityRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/device': {
-      id: '/device'
-      path: '/device'
-      fullPath: '/device'
-      preLoaderRoute: typeof DeviceRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/notifications': {
@@ -534,11 +534,11 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   UsernameRoute: UsernameRouteWithChildren,
   AuthRoute: AuthRoute,
+  BusybarRoute: BusybarRoute,
   CalendarRoute: CalendarRoute,
   ChangelogRoute: ChangelogRoute,
   ChartsRoute: ChartsRoute,
   CommunityRoute: CommunityRoute,
-  DeviceRoute: DeviceRoute,
   NotificationsRoute: NotificationsRoute,
   PrivacyRoute: PrivacyRoute,
   SearchRoute: SearchRoute,

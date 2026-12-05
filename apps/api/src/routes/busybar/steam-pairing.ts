@@ -1,7 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { Elysia, t } from "elysia";
 import { getConfig } from "@/config";
-import { approveSteamGrant, pendingSteamGrant } from "@/modules/busybar/device";
+import { approveSteamGrant, BUSYBAR_PAGE, pendingSteamGrant } from "@/modules/busybar/device";
 import { steamLoginUrl, verifySteamLogin } from "@/modules/steam/openid";
 import { HttpHeader } from "@/utils/enums";
 import { clientKey, createRateLimiter } from "@/utils/rateLimit";
@@ -23,7 +23,7 @@ enum PairingResult {
 }
 
 function pairingPage(result: PairingResult) {
-  const page = new URL("/device", baseUrl());
+  const page = new URL(BUSYBAR_PAGE, baseUrl());
   page.searchParams.set("pairing", result);
   return page.toString();
 }

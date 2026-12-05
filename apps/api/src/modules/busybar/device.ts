@@ -3,6 +3,7 @@ import { and, eq, gt, isNull, lt, or } from "drizzle-orm";
 import { busybarDevice, deviceCode, user } from "@playdamnit/db/schema";
 import { db } from "@/db/postgres";
 
+export const BUSYBAR_PAGE = "/busybar";
 export const BUSYBAR_CLIENT = "playdamnit-busybar";
 export const BUSYBAR_SCOPE = "busybar:read";
 const TOKEN_LIFETIME_SECONDS = 90 * 24 * 60 * 60;
