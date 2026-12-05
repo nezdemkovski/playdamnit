@@ -16,6 +16,7 @@ import { Route as CalendarRouteImport } from './routes/calendar'
 import { Route as ChangelogRouteImport } from './routes/changelog'
 import { Route as ChartsRouteImport } from './routes/charts'
 import { Route as CommunityRouteImport } from './routes/community'
+import { Route as DeviceRouteImport } from './routes/device'
 import { Route as NotificationsRouteImport } from './routes/notifications'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as SearchRouteImport } from './routes/search'
@@ -66,6 +67,11 @@ const ChartsRoute = ChartsRouteImport.update({
 const CommunityRoute = CommunityRouteImport.update({
   id: '/community',
   path: '/community',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DeviceRoute = DeviceRouteImport.update({
+  id: '/device',
+  path: '/device',
   getParentRoute: () => rootRouteImport,
 } as any)
 const NotificationsRoute = NotificationsRouteImport.update({
@@ -157,6 +163,7 @@ export interface FileRoutesByFullPath {
   '/changelog': typeof ChangelogRoute
   '/charts': typeof ChartsRoute
   '/community': typeof CommunityRoute
+  '/device': typeof DeviceRoute
   '/notifications': typeof NotificationsRoute
   '/privacy': typeof PrivacyRoute
   '/search': typeof SearchRoute
@@ -181,6 +188,7 @@ export interface FileRoutesByTo {
   '/changelog': typeof ChangelogRoute
   '/charts': typeof ChartsRoute
   '/community': typeof CommunityRoute
+  '/device': typeof DeviceRoute
   '/notifications': typeof NotificationsRoute
   '/privacy': typeof PrivacyRoute
   '/search': typeof SearchRoute
@@ -207,6 +215,7 @@ export interface FileRoutesById {
   '/changelog': typeof ChangelogRoute
   '/charts': typeof ChartsRoute
   '/community': typeof CommunityRoute
+  '/device': typeof DeviceRoute
   '/notifications': typeof NotificationsRoute
   '/privacy': typeof PrivacyRoute
   '/search': typeof SearchRoute
@@ -234,6 +243,7 @@ export interface FileRouteTypes {
     | '/changelog'
     | '/charts'
     | '/community'
+    | '/device'
     | '/notifications'
     | '/privacy'
     | '/search'
@@ -258,6 +268,7 @@ export interface FileRouteTypes {
     | '/changelog'
     | '/charts'
     | '/community'
+    | '/device'
     | '/notifications'
     | '/privacy'
     | '/search'
@@ -283,6 +294,7 @@ export interface FileRouteTypes {
     | '/changelog'
     | '/charts'
     | '/community'
+    | '/device'
     | '/notifications'
     | '/privacy'
     | '/search'
@@ -309,6 +321,7 @@ export interface RootRouteChildren {
   ChangelogRoute: typeof ChangelogRoute
   ChartsRoute: typeof ChartsRoute
   CommunityRoute: typeof CommunityRoute
+  DeviceRoute: typeof DeviceRoute
   NotificationsRoute: typeof NotificationsRoute
   PrivacyRoute: typeof PrivacyRoute
   SearchRoute: typeof SearchRoute
@@ -369,6 +382,13 @@ declare module '@tanstack/react-router' {
       path: '/community'
       fullPath: '/community'
       preLoaderRoute: typeof CommunityRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/device': {
+      id: '/device'
+      path: '/device'
+      fullPath: '/device'
+      preLoaderRoute: typeof DeviceRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/notifications': {
@@ -518,6 +538,7 @@ const rootRouteChildren: RootRouteChildren = {
   ChangelogRoute: ChangelogRoute,
   ChartsRoute: ChartsRoute,
   CommunityRoute: CommunityRoute,
+  DeviceRoute: DeviceRoute,
   NotificationsRoute: NotificationsRoute,
   PrivacyRoute: PrivacyRoute,
   SearchRoute: SearchRoute,

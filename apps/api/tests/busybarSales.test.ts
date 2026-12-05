@@ -1,7 +1,6 @@
-import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { afterEach, describe, expect, mock, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
-import { getBusybarSteamSales } from "@/routes/busybar/steam/sales/GET";
 import { fit, textWidth, wrap } from "@/modules/busybar/fonts";
 import {
   asciiPrice,
@@ -174,25 +173,6 @@ describe("BusybarSteamSales", () => {
     expect(storeCalls).toHaveLength(3);
     expect(lookup).toHaveBeenCalledTimes(1);
     expect(lookup.mock.calls[0][0]).toEqual([appId]);
-  });
-
-  test("the card route converts the query parameter to a Steam app ID", async () => {
-    const card = spyOn(BusybarSteamSales, "card").mockResolvedValue({ appId: 1200, lines: [] });
-    try {
-      const response = await getBusybarSteamSales.handle(
-        new Request(
-          "http://localhost/busybar/steam/sales/card?steamid=76561190000000208&appid=1200",
-          {
-            headers: { "X-Steam-Key": KEY },
-          },
-        ),
-      );
-      expect(response.status).toBe(200);
-      expect(await response.json()).toEqual({ appId: 1200, lines: [] });
-      expect(card.mock.calls[0][2]).toBe(1200);
-    } finally {
-      card.mockRestore();
-    }
   });
 
   test("prices in the country the bar asks from when the profile hides its own", async () => {

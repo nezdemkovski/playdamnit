@@ -3,6 +3,29 @@ import { ChangeKind, ProductPlatform } from "./model";
 /** The single release history for web and native clients. */
 const releases = [
   {
+    version: "0.1.79",
+    date: "2026-12-05",
+    platform: ProductPlatform.Web,
+    changes: [
+      {
+        kind: ChangeKind.New,
+        titles: {
+          en: "Connect your BUSY Bar to Play, damn it! with a pairing code",
+          ru: "Подключайте BUSY Bar к Play, damn it! с помощью кода привязки",
+          es: "Conecta tu BUSY Bar a Play, damn it! con un código de vinculación",
+          ja: "ペアリングコードで BUSY Bar を Play, damn it! に接続できます",
+          "zh-Hans": "使用配对码将 BUSY Bar 连接到 Play, damn it!",
+          "pt-BR": "Conecte seu BUSY Bar ao Play, damn it! com um código de pareamento",
+          de: "Verbinde deine BUSY Bar per Kopplungscode mit Play, damn it!",
+          fr: "Associe ta BUSY Bar à Play, damn it! avec un code",
+          ko: "페어링 코드로 BUSY Bar를 Play, damn it!에 연결하세요",
+          pl: "Połącz BUSY Bar z Play, damn it! za pomocą kodu parowania",
+          "zh-Hant": "使用配對碼將 BUSY Bar 連接到 Play, damn it!",
+        },
+      },
+    ],
+  },
+  {
     version: "1.1",
     date: "2026-10-23",
     platform: ProductPlatform.All,

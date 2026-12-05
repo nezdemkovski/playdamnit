@@ -5,6 +5,9 @@ info:
   version: 1.0.0
 components:
   securitySchemes:
+    busybarBearer:
+      type: http
+      scheme: bearer
     cookieAuth:
       type: apiKey
       in: cookie
@@ -4059,31 +4062,91 @@ paths:
                   default: false
                   description: Whether to overwrite existing games in the library
 
-  /api/busybar/steam/profile:
+  /api/me/busybar:
+    get:
+      operationId: getBusybarLink
+      tags: [Busybar]
+      summary: Check whether the signed-in member has linked Steam
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: The account's Steam linkage
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [steamLinked]
+                properties:
+                  steamLinked: { type: boolean }
+        "401":
+          description: Authentication required
+    delete:
+      operationId: revokeBusybarDevices
+      tags: [Busybar]
+      summary: Disconnect the signed-in member's BUSY Bars
+      security:
+        - cookieAuth: []
+      responses:
+        "204":
+          description: Device access revoked
+        "401":
+          description: Authentication required
+
+  /api/auth/busybar/token:
+    post:
+      operationId: redeemBusybarDeviceCode
+      tags: [Busybar]
+      summary: Exchange an approved BUSY Bar device code for a scoped token
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [grant_type, client_id, device_code]
+              properties:
+                grant_type:
+                  type: string
+                  enum: [urn:ietf:params:oauth:grant-type:device_code]
+                client_id:
+                  type: string
+                  enum: [playdamnit-busybar]
+                device_code:
+                  type: string
+      responses:
+        "200":
+          description: Read-only BUSY Bar token
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [access_token, expires_in, token_type, scope]
+                properties:
+                  access_token: { type: string }
+                  expires_in: { type: integer }
+                  token_type: { type: string, enum: [Bearer] }
+                  scope: { type: string, enum: ["busybar:read"] }
+        "400":
+          description: Pending, denied, expired or invalid authorization
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error: { type: string }
+                  error_description: { type: string }
+
+  /api/busybar/profile:
     get:
       operationId: getApiBusybarSteamProfile
+      security:
+        - busybarBearer: []
       tags:
         - Busybar
-      summary: Steam avatar for the BUSY Bar app "Steam Now"
-      description: >
-        A Steam proxy for the BUSY Bar, whose app cannot decode or scale pictures itself. Asks Steam
-        with the caller's own Web API key (sent in X-Steam-Key, never stored or logged) and answers
-        with the avatar as XPM2 text, made for the bar. Touches no member data. Cached for an hour per
-        key and SteamID; 10 requests per 10 minutes per client and SteamID.
-      parameters:
-        - name: steamid
-          in: query
-          required: true
-          description: >
-            The Steam profile as typed in the app's settings: a SteamID64, the profile's link
-            or its custom name (steamcommunity.com/id/<name>)
-          schema: { type: string, minLength: 1, maxLength: 200 }
-        - name: X-Steam-Key
-          in: header
-          required: true
-          description: The caller's Steam Web API key (32 hex digits)
-          schema:
-            type: string
+      summary: Steam avatar for the BUSY Bar app "Play, damn it!"
+      description: Returns the linked Steam profile avatar as XPM2, sized for the BUSY Bar.
       responses:
         "200":
           description: The avatar
@@ -4091,16 +4154,11 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/BusybarSteamProfile"
-        "400":
-          description: Missing or malformed SteamID or key
+        "401":
+          description: Missing, expired or revoked BUSY Bar token
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/BadRequestErrorResponse" }
-        "403":
-          description: Steam rejected the key
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ForbiddenErrorResponse" }
+              schema: { $ref: "#/components/schemas/UnauthorizedErrorResponse" }
         "404":
           description: No such Steam profile
           content:
@@ -4114,45 +4172,26 @@ paths:
         "503":
           description: Steam did not answer
 
-  /api/busybar/steam/friends:
+  /api/busybar/friends:
     get:
       operationId: getApiBusybarSteamFriends
+      security:
+        - busybarBearer: []
       tags:
         - Busybar
-      summary: Steam friends for the BUSY Bar app "Steam Now"
-      description: >
-        The caller's Steam friends who are not offline (in a game first, then online, busy, away), at most
-        12, each with the game, the avatar and a smaller face as XPM2. Asked with the caller's own key in X-Steam-Key, never
-        stored or logged. A private friends list answers with an empty list and private true. Cached for a
-        minute; 30 requests per 10 minutes per client and SteamID.
-      parameters:
-        - name: steamid
-          in: query
-          required: true
-          description: >
-            The Steam profile as typed in the app's settings: a SteamID64, the profile's link
-            or its custom name (steamcommunity.com/id/<name>)
-          schema: { type: string, minLength: 1, maxLength: 200 }
-        - name: X-Steam-Key
-          in: header
-          required: true
-          schema: { type: string }
+      summary: Steam friends for the BUSY Bar app "Play, damn it!"
+      description: Returns up to 12 online friends for the linked Steam account, with status and XPM2 avatars.
       responses:
         "200":
           description: The friends
           content:
             application/json:
               schema: { $ref: "#/components/schemas/BusybarSteamFriends" }
-        "400":
-          description: Missing or malformed SteamID or key
+        "401":
+          description: Missing, expired or revoked BUSY Bar token
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/BadRequestErrorResponse" }
-        "403":
-          description: Steam rejected the key
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ForbiddenErrorResponse" }
+              schema: { $ref: "#/components/schemas/UnauthorizedErrorResponse" }
         "429":
           description: Rate limited
           content:
@@ -4161,46 +4200,26 @@ paths:
         "503":
           description: Steam did not answer
 
-  /api/busybar/steam/now:
+  /api/busybar/now:
     get:
       operationId: getApiBusybarSteamNow
+      security:
+        - busybarBearer: []
       tags:
         - Busybar
-      summary: What the caller is doing on Steam, for the BUSY Bar app "Steam Now"
-      description: >
-        The caller's status; the game running with since when (the first time this server saw it),
-        its Steam icon as XPM2 14x14 and the achievements with the latest by name; or, while no game
-        runs, the game played last by the library's last-played times. Asked with the caller's own key
-        in X-Steam-Key, never stored or logged. Status cached for 20 seconds, the library for 10
-        minutes; 40 requests per 10 minutes per client and SteamID.
-      parameters:
-        - name: steamid
-          in: query
-          required: true
-          description: >
-            The Steam profile as typed in the app's settings: a SteamID64, the profile's link
-            or its custom name (steamcommunity.com/id/<name>)
-          schema: { type: string, minLength: 1, maxLength: 200 }
-        - name: X-Steam-Key
-          in: header
-          required: true
-          schema: { type: string }
+      summary: What the caller is doing on Steam, for the BUSY Bar app "Play, damn it!"
+      description: Returns the current or last played game for the linked Steam account, plus available achievements.
       responses:
         "200":
           description: Now
           content:
             application/json:
               schema: { $ref: "#/components/schemas/BusybarSteamNow" }
-        "400":
-          description: Missing or malformed SteamID or key
+        "401":
+          description: Missing, expired or revoked BUSY Bar token
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/BadRequestErrorResponse" }
-        "403":
-          description: Steam rejected the key
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ForbiddenErrorResponse" }
+              schema: { $ref: "#/components/schemas/UnauthorizedErrorResponse" }
         "404":
           description: No such Steam profile
           content:
@@ -4214,46 +4233,26 @@ paths:
         "503":
           description: Steam did not answer
 
-  /api/busybar/steam/sales:
+  /api/busybar/sales:
     get:
       operationId: getApiBusybarSteamSales
+      security:
+        - busybarBearer: []
       tags:
         - Busybar
-      summary: Wishlist games on sale, for the BUSY Bar app "Lazy Gaben"
-      description: >
-        Games on the caller's Steam wishlist that are on sale now, the biggest discount first, ten at
-        most, each with its Steam icon as XPM2 14x14, its price in the profile's currency and its Steam app ID.
-        All text comes laid out with the bar's font widths, ready to
-        draw. Asked with the caller's own key in X-Steam-Key, never stored or logged. Cached for half
-        an hour; 20 requests per 10 minutes per client and SteamID.
-      parameters:
-        - name: steamid
-          in: query
-          required: true
-          description: >
-            The Steam profile as typed in the app's settings: a SteamID64, the profile's link
-            or its custom name (steamcommunity.com/id/<name>)
-          schema: { type: string, minLength: 1, maxLength: 200 }
-        - name: X-Steam-Key
-          in: header
-          required: true
-          schema: { type: string }
+      summary: Wishlist games on sale, for the BUSY Bar app "Play, damn it!"
+      description: Returns discounted games from the linked Steam account wishlist.
       responses:
         "200":
           description: The sales
           content:
             application/json:
               schema: { $ref: "#/components/schemas/BusybarSteamSales" }
-        "400":
-          description: Missing or malformed SteamID or key
+        "401":
+          description: Missing, expired or revoked BUSY Bar token
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/BadRequestErrorResponse" }
-        "403":
-          description: Steam rejected the key
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ForbiddenErrorResponse" }
+              schema: { $ref: "#/components/schemas/UnauthorizedErrorResponse" }
         "404":
           description: No such Steam profile
           content:
@@ -4267,29 +4266,20 @@ paths:
         "503":
           description: Steam did not answer
 
-  /api/busybar/steam/sales/card:
+  /api/busybar/sales/card:
     get:
       operationId: getApiBusybarSteamSaleCard
+      security:
+        - busybarBearer: []
       tags:
         - Busybar
       summary: Details for one game in the BUSY Bar sale list
       description: Load one game card when it is opened. The game must still be in the sale list.
       parameters:
-        - name: steamid
-          in: query
-          required: true
-          description: >
-            The Steam profile as typed in the app's settings: a SteamID64, the profile's link
-            or its custom name (steamcommunity.com/id/<name>)
-          schema: { type: string, minLength: 1, maxLength: 200 }
         - name: appid
           in: query
           required: true
           schema: { type: integer, minimum: 1, maximum: 4294967295 }
-        - name: X-Steam-Key
-          in: header
-          required: true
-          schema: { type: string }
       responses:
         "200":
           description: The game card
@@ -4297,15 +4287,15 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/BusybarSteamSaleCard" }
         "400":
-          description: Missing or malformed SteamID, app ID or key
+          description: Missing or malformed app ID
           content:
             application/json:
               schema: { $ref: "#/components/schemas/BadRequestErrorResponse" }
-        "403":
-          description: Steam rejected the key
+        "401":
+          description: Missing, expired or revoked BUSY Bar token
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/ForbiddenErrorResponse" }
+              schema: { $ref: "#/components/schemas/UnauthorizedErrorResponse" }
         "404":
           description: No such Steam profile or the game left the sale list
           content:

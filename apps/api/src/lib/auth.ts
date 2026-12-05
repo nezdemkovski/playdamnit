@@ -1,3 +1,5 @@
+import { deviceCode } from "@playdamnit/db/schema";
+import { busybarDeviceAuthorization, busybarTokenGrant } from "./busybarAuth";
 import { revokeAppleForDeletion } from "@/modules/user/appleDeletion";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
@@ -59,7 +61,7 @@ export const auth = betterAuth({
   database: drizzleAdapter(db, {
     provider: "pg",
     // Drizzle v1 clients are built from relations, so the adapter needs the tables explicitly
-    schema: { user, session, account, verification, passkey: passkeyTable, apikey },
+    schema: { user, session, account, verification, passkey: passkeyTable, apikey, deviceCode },
   }),
   // The session rides in a signed cookie for five minutes, so the API's own routes skip the
   // database lookup per request; Better Auth's sensitive endpoints (password, email, account
@@ -185,6 +187,8 @@ export const auth = betterAuth({
     }),
     admin(),
     apiKey(),
+    busybarDeviceAuthorization(),
+    busybarTokenGrant(),
     openAPI(),
   ],
   secret: process.env.BETTER_AUTH_SECRET,
