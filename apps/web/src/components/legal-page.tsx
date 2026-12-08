@@ -43,7 +43,9 @@ export function LegalPage({ document }: { document: LegalDocument }) {
         <p className="max-w-prose text-base leading-7 text-muted-foreground">
           {t(`${document}.intro`)}
         </p>
-        <p className="text-sm text-muted-foreground">{t("updated")}</p>
+        <p className="text-sm text-muted-foreground">
+          {t(document === LegalDocument.Privacy ? "privacy.updated" : "updated")}
+        </p>
       </header>
       <Separator className="my-8" />
       <section aria-labelledby="operator" className="flex flex-col gap-2 text-sm leading-6">

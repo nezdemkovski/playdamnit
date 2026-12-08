@@ -6,7 +6,8 @@
   "contactText": "For support, privacy requests, or a report about content on the service, email us. Include your username and the relevant link, but never your password, passkey, or verification code.",
   "privacy": {
     "title": "Privacy policy",
-    "intro": "This policy explains how Play, damn it! handles personal data across playdamnit.com and the iPhone and iPad app.",
+    "updated": "Last updated: 8 December 2026",
+    "intro": "This policy explains how Play, damn it! handles personal data on playdamnit.com, in the iPhone and iPad app, and when connecting a BUSY Bar.",
     "sections": [
       {
         "id": "data",
@@ -41,6 +42,22 @@
           "Sign in with Apple shares the identifiers and profile information you authorize, which can include an Apple private relay email address. Apple handles the native authorization.",
           "Connecting Steam lets us read the profile and library information exposed by your Steam privacy settings. This can include your Steam ID, display name, avatar, profile URL, game ownership, playtime, and activity. We do not receive your Steam password. You can disconnect Steam in settings; imported records you keep in your library remain until you remove them.",
           "Game images can load from IGDB/Twitch infrastructure, Steam avatars from Steam infrastructure, and videos from YouTube when you open the video player. Those services receive the network information needed to deliver their content."
+        ]
+      },
+      {
+        "id": "busy-bar",
+        "title": "BUSY Bar and Steam",
+        "paragraphs": [
+          "When you pair a BUSY Bar, Steam verifies your sign-in and shares your SteamID64 with Playdamnit. We store that ID, a hash of the device token, and the token’s expiry date. If the pairing is associated with a Playdamnit account, we also store that account’s ID. The bar stores the device token locally so it can request data. Playdamnit uses its own Steam Web API key and does not receive your Steam password or personal Steam API key.",
+          "A pairing code is valid for 10 minutes. The device token expires 90 days after it is issued, and the server stops accepting it at expiry. We delete expired pairing records during later pairing requests. If you ask us to remove a pairing, the retention rules below explain how long deleted records may remain in backups.",
+          "When the bar requests data, our server reads the Steam profile and avatar, online and playing status, current or recently played games, achievements, friends and their visible status and avatars, and wishlist items and Steam Store discounts, as available under Steam’s privacy settings. We use this information to display it on the bar. The server caches Steam responses and resized images in memory.",
+          "To remove your pairing records, sign in with a Playdamnit account linked to the same Steam account, open the BUSY Bar pairing page, and select Disconnect all BUSY Bars. If you paired with Steam alone or cannot sign in, email support@nezdemkovski.com to request deletion. Include a link to your Steam profile so we can identify the pairing. We may ask you to verify ownership. Removing the pairing revokes the bar’s access."
+        ],
+        "links": [
+          {
+            "label": "BUSY Bar pairing page",
+            "href": "https://playdamnit.com/busybar"
+          }
         ]
       },
       {
