@@ -1,4 +1,4 @@
-import { defineRailway, image, project, service, volume } from "railway/iac";
+import { bucket, defineRailway, image, preserve, project, service, volume } from "railway/iac";
 
 const region = "europe-west4-drams3a";
 const replicas = { [region]: 1 };
@@ -45,6 +45,7 @@ NGINX
 exec nginx -c /tmp/playdamnit-nginx.conf -g "daemon off;"'`;
 
 export default defineRailway((ctx) => {
+  // Keep the PostgreSQL 19 dataset as a read-only rollback copy.
   const data = volume("postgres-data", { region, sizeMB: 30_720 });
   const postgres = service("postgres", {
     source: image("postgres:19.0-trixie"),
@@ -58,9 +59,39 @@ export default defineRailway((ctx) => {
     },
   });
 
-  // Use a generated, URL-safe password for the pilot.
+  const data18 = volume("postgres18-data", { region, sizeMB: 30_720 });
+  const postgres18Pitr = bucket("Postgres-PITR", { region: "ams" });
+  const postgres18 = service("postgres18", {
+    source: image("ghcr.io/railwayapp-templates/postgres-ssl:18"),
+    replicas,
+    volumeMounts: { "/var/lib/postgresql/data": data18 },
+    env: {
+      PGDATA: "/var/lib/postgresql/data/pgdata",
+      PGUSER: "playdamnit",
+      POSTGRES_DB: "playdamnit",
+      POSTGRES_USER: "playdamnit",
+      POSTGRES_PASSWORD: ctx.shared.PILOT_POSTGRES_PASSWORD,
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale-provider=builtin --builtin-locale=C.UTF-8",
+      // Railway provisions these connection and archive variables for PITR.
+      DATABASE_URL: preserve(),
+      PGDATABASE: preserve(),
+      PGHOST: preserve(),
+      PGPASSWORD: preserve(),
+      PGPORT: preserve(),
+      RAILWAY_DEPLOYMENT_DRAINING_SECONDS: preserve(),
+      SSL_CERT_DAYS: preserve(),
+      WAL_ARCHIVE_BUCKET: preserve(),
+      WAL_ARCHIVE_ENDPOINT: preserve(),
+      WAL_ARCHIVE_KEY: preserve(),
+      WAL_ARCHIVE_PATH: preserve(),
+      WAL_ARCHIVE_REGION: preserve(),
+      WAL_ARCHIVE_SECRET: preserve(),
+    },
+  });
+
+  // Both applications use the same URL-safe Postgres password as the homelab.
   const postgresUrl =
-    "postgresql://playdamnit:${{shared.PILOT_POSTGRES_PASSWORD}}@postgres.railway.internal:5432/playdamnit";
+    "postgresql://playdamnit:${{shared.PILOT_POSTGRES_PASSWORD}}@postgres18.railway.internal:5432/playdamnit";
 
   const api = service("api", {
     source: image("ghcr.io/nezdemkovski/playdamnit-api:latest", followTag),
@@ -106,5 +137,7 @@ export default defineRailway((ctx) => {
   });
 
   // Keep the entire environment private while it contains the database copy.
-  return project("playdamnit", { resources: [data, postgres, api, web, librarian] });
+  return project("playdamnit", {
+    resources: [data, postgres, data18, postgres18, postgres18Pitr, api, web, librarian],
+  });
 });
