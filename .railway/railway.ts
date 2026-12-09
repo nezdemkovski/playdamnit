@@ -53,7 +53,7 @@ export default defineRailway((ctx) => {
     volumeMounts: { "/var/lib/postgresql/data": data },
     env: {
       PGDATA: "/var/lib/postgresql/data/pgdata",
-      PGUSER: "playdamnit",
+      PGUSER: "${{POSTGRES_USER}}",
       POSTGRES_DB: "playdamnit",
       POSTGRES_USER: "playdamnit",
       POSTGRES_PASSWORD: ctx.shared.DB_PASSWORD,
