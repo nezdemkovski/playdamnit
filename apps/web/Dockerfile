@@ -13,8 +13,8 @@ COPY --from=pruner /repo/out/json/ .
 RUN bun install --frozen-lockfile
 COPY --from=pruner /repo/out/full/ .
 
-# Browser-facing API URL, inlined into the bundle at build time
-ARG VITE_API_URL=http://localhost:3030
+# Optional override for deployments with the API on a different origin.
+ARG VITE_API_URL
 ENV VITE_API_URL=$VITE_API_URL
 RUN bunx turbo run build --filter=@playdamnit/web
 

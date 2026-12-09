@@ -25,8 +25,6 @@ on:
 
 env:
   REGISTRY: ghcr.io
-  # Inlined into the web bundle: the browser-facing origin of the API (same host, /api/*)
-  PUBLIC_API_URL: https://playdamnit.com
 
 concurrency:
   group: publish-${{ github.ref }}
@@ -95,8 +93,6 @@ jobs:
           file: apps/${{ matrix.app }}/Dockerfile
           push: ${{ github.event_name != 'pull_request' }}
           platforms: linux/amd64
-          build-args: |
-            VITE_API_URL=${{ env.PUBLIC_API_URL }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.app }}
