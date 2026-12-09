@@ -2,7 +2,7 @@ import { bucket, defineRailway, image, preserve, project, service, volume } from
 
 const region = "europe-west4-drams3a";
 const replicas = { [region]: 1 };
-const origin = "http://localhost:3000";
+const origin = "https://playdamnit.com";
 const upstream = "api.railway.internal:3030";
 const followTag = { autoUpdates: { type: "patch", tagMode: "sha" } } as const;
 
@@ -28,15 +28,27 @@ http {
   server {
     listen 3000;
     root /usr/share/nginx/html;
+    if ($host = www.playdamnit.com) {
+      return 308 https://playdamnit.com$request_uri;
+    }
     location /api/ {
       proxy_pass http://playdamnit_api;
       proxy_set_header Host $http_host;
+      proxy_set_header X-Forwarded-Host $http_host;
+      proxy_set_header X-Forwarded-Proto https;
+      proxy_set_header X-Forwarded-For $http_x_real_ip;
     }
     location /assets/ {
       add_header Cache-Control "public, max-age=31536000, immutable";
       try_files $uri =404;
     }
+    location = /.well-known/apple-app-site-association {
+      default_type application/json;
+      add_header Cache-Control "no-cache";
+      try_files $uri =404;
+    }
     location / {
+      add_header Cache-Control "no-cache";
       try_files $uri $uri/ /index.html;
     }
   }
@@ -91,12 +103,21 @@ export default defineRailway((ctx) => {
       IGDB_WEBHOOK_SECRET: ctx.shared.IGDB_WEBHOOK_SECRET,
       BETTER_AUTH_URL: origin,
       TRUSTED_ORIGINS: origin,
+      TRUST_PROXY: "true",
+      EMAIL_FROM: ctx.shared.EMAIL_FROM,
+      LINEAR_TEAM_ID: ctx.shared.LINEAR_TEAM_ID,
+      LINEAR_PROJECT_ID: ctx.shared.LINEAR_PROJECT_ID,
+      LINEAR_ASSIGNEE_ID: ctx.shared.LINEAR_ASSIGNEE_ID,
     },
   });
 
   const web = service("web", {
     source: image("ghcr.io/nezdemkovski/playdamnit-web:latest", followTag),
     start: webStart,
+    domains: [
+      { domain: "playdamnit.com", port: 3000 },
+      { domain: "www.playdamnit.com", port: 3000 },
+    ],
     replicas,
     healthcheck: "/",
     env: {
@@ -115,10 +136,10 @@ export default defineRailway((ctx) => {
       TWITCH_CLIENT_SECRET: ctx.shared.TWITCH_CLIENT_SECRET,
       SENTRY_DSN: ctx.shared.SENTRY_DSN_LIBRARIAN,
       IGDB_WEBHOOK_SECRET: ctx.shared.IGDB_WEBHOOK_SECRET,
+      WEBHOOK_BASE_URL: origin,
     },
   });
 
-  // Keep the entire environment private while it contains the database copy.
   return project("playdamnit", {
     resources: [data, postgres, postgresPitr, api, web, librarian],
   });
