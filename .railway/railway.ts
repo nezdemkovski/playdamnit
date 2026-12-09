@@ -63,7 +63,7 @@ export default defineRailway((ctx) => {
     "postgresql://playdamnit:${{shared.PILOT_POSTGRES_PASSWORD}}@postgres.railway.internal:5432/playdamnit";
 
   const api = service("api", {
-    source: image("ghcr.io/nezdemkovski/playdamnit-api:master", followTag),
+    source: image("ghcr.io/nezdemkovski/playdamnit-api:latest", followTag),
     replicas,
     healthcheck: "/health",
     env: {
@@ -77,7 +77,7 @@ export default defineRailway((ctx) => {
   });
 
   const web = service("web", {
-    source: image("ghcr.io/nezdemkovski/playdamnit-web:master", followTag),
+    source: image("ghcr.io/nezdemkovski/playdamnit-web:latest", followTag),
     start: webStart,
     replicas,
     healthcheck: "/",
@@ -88,7 +88,7 @@ export default defineRailway((ctx) => {
 
   const librarian = service("librarian", {
     deploy: { startCommand: null },
-    source: image("ghcr.io/nezdemkovski/playdamnit-librarian:master", followTag),
+    source: image("ghcr.io/nezdemkovski/playdamnit-librarian:latest", followTag),
     replicas,
     env: {
       NODE_ENV: "production",

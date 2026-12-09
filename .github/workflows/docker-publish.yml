@@ -3,6 +3,7 @@ name: Publish images and charts
 # Every app has a chart in charts/playdamnit-<app>; its appVersion is the image tag and its
 # version the chart tag. The GitOps repo (homelab-gitops) pins both.
 on:
+  workflow_dispatch:
   push:
     branches: ["master"]
     tags: ["v*.*.*"]
@@ -32,6 +33,7 @@ concurrency:
 
 jobs:
   build-and-push:
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -74,7 +76,10 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.REGISTRY }}/${{ github.repository }}-${{ matrix.app }}
+          # Only ordinary master publications move the latest tag automatically.
+          flavor: latest=false
           tags: |
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/master' }}
             type=raw,value=${{ steps.chart.outputs.app_version }},enable={{is_default_branch}}
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
@@ -105,3 +110,28 @@ jobs:
           helm package "$chart" --destination .helm-packages
           printf '%s' "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io --username "${{ github.actor }}" --password-stdin
           helm push ".helm-packages/playdamnit-${{ matrix.app }}-${{ steps.chart.outputs.version }}.tgz" "oci://ghcr.io/${{ github.repository_owner }}/charts"
+
+  retag-latest:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log into registry ${{ env.REGISTRY }}
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tag the published master images as latest
+        run: |
+          set -euo pipefail
+          for app in api librarian web; do
+            image="${REGISTRY}/${GITHUB_REPOSITORY}-${app}"
+            docker buildx imagetools create --prefer-index=false --tag "${image}:latest" "${image}:master"
+          done
