@@ -45,32 +45,18 @@ NGINX
 exec nginx -c /tmp/playdamnit-nginx.conf -g "daemon off;"'`;
 
 export default defineRailway((ctx) => {
-  // Keep the PostgreSQL 19 dataset as a read-only rollback copy.
   const data = volume("postgres-data", { region, sizeMB: 30_720 });
+  const postgresPitr = bucket("Postgres-PITR", { region: "ams" });
   const postgres = service("postgres", {
-    source: image("postgres:19.0-trixie"),
-    replicas,
-    volumeMounts: { "/var/lib/postgresql": data },
-    env: {
-      POSTGRES_DB: "playdamnit",
-      POSTGRES_USER: "playdamnit",
-      POSTGRES_PASSWORD: ctx.shared.PILOT_POSTGRES_PASSWORD,
-      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale-provider=builtin --builtin-locale=C.UTF-8",
-    },
-  });
-
-  const data18 = volume("postgres18-data", { region, sizeMB: 30_720 });
-  const postgres18Pitr = bucket("Postgres-PITR", { region: "ams" });
-  const postgres18 = service("postgres18", {
     source: image("ghcr.io/railwayapp-templates/postgres-ssl:18"),
     replicas,
-    volumeMounts: { "/var/lib/postgresql/data": data18 },
+    volumeMounts: { "/var/lib/postgresql/data": data },
     env: {
       PGDATA: "/var/lib/postgresql/data/pgdata",
       PGUSER: "playdamnit",
       POSTGRES_DB: "playdamnit",
       POSTGRES_USER: "playdamnit",
-      POSTGRES_PASSWORD: ctx.shared.PILOT_POSTGRES_PASSWORD,
+      POSTGRES_PASSWORD: ctx.shared.DB_PASSWORD,
       POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale-provider=builtin --builtin-locale=C.UTF-8",
       // Railway provisions these connection and archive variables for PITR.
       DATABASE_URL: preserve(),
@@ -91,7 +77,7 @@ export default defineRailway((ctx) => {
 
   // Both applications use the same URL-safe Postgres password as the homelab.
   const postgresUrl =
-    "postgresql://playdamnit:${{shared.PILOT_POSTGRES_PASSWORD}}@postgres18.railway.internal:5432/playdamnit";
+    "postgresql://playdamnit:${{shared.DB_PASSWORD}}@postgres.railway.internal:5432/playdamnit";
 
   const api = service("api", {
     source: image("ghcr.io/nezdemkovski/playdamnit-api:latest", followTag),
@@ -129,8 +115,8 @@ export default defineRailway((ctx) => {
     env: {
       NODE_ENV: "production",
       POSTGRES_URL: postgresUrl,
-      TWITCH_CLIENT_ID: ctx.shared.PILOT_TWITCH_CLIENT_ID,
-      TWITCH_CLIENT_SECRET: ctx.shared.PILOT_TWITCH_CLIENT_SECRET,
+      TWITCH_CLIENT_ID: ctx.shared.TWITCH_CLIENT_ID,
+      TWITCH_CLIENT_SECRET: ctx.shared.TWITCH_CLIENT_SECRET,
       SENTRY_DSN: ctx.shared.SENTRY_DSN_LIBRARIAN,
       IGDB_WEBHOOK_SECRET: ctx.shared.IGDB_WEBHOOK_SECRET,
     },
@@ -138,6 +124,6 @@ export default defineRailway((ctx) => {
 
   // Keep the entire environment private while it contains the database copy.
   return project("playdamnit", {
-    resources: [data, postgres, data18, postgres18, postgres18Pitr, api, web, librarian],
+    resources: [data, postgres, postgresPitr, api, web, librarian],
   });
 });
