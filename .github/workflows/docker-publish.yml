@@ -106,3 +106,65 @@ jobs:
           helm package "$chart" --destination .helm-packages
           printf '%s' "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io --username "${{ github.actor }}" --password-stdin
           helm push ".helm-packages/playdamnit-${{ matrix.app }}-${{ steps.chart.outputs.version }}.tgz" "oci://ghcr.io/${{ github.repository_owner }}/charts"
+
+  deploy-railway:
+    name: Deploy to Railway
+    needs: build-and-push
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions: {}
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: docker/setup-buildx-action@v3
+      - run: npm install --global @railway/cli@5.79.0
+      - name: Deploy published images
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          wait_for_deployment() {
+            local service="$1" digest="$2" rollout
+            for attempt in {1..60}; do
+              rollout=$(railway deployment list --service "$service" --limit 1 --json |
+                jq -r --arg digest "$digest" '.[0] | select(.meta.imageDigest == $digest) | .status')
+              case "$rollout" in
+                SUCCESS) return 0 ;;
+                FAILED|CRASHED|REMOVED) echo "$service: deployment $rollout" >&2; return 1 ;;
+              esac
+              sleep 5
+            done
+            echo "$service: timed out waiting for $digest" >&2
+            return 1
+          }
+
+          deploy_service() {
+            local service="$1" digest="$2"
+            if railway deployment list --service "$service" --limit 1 --json |
+              jq -e --arg digest "$digest" '.[0] | .status == "SUCCESS" and .meta.imageDigest == $digest' > /dev/null; then
+              echo "$service: already running $digest"
+              return
+            fi
+            railway redeploy --from-source --service "$service" --yes
+            wait_for_deployment "$service" "$digest"
+          }
+
+          services=(api web librarian)
+          digests=()
+          for service in "${services[@]}"; do
+            image="ghcr.io/$GITHUB_REPOSITORY-$service"
+            digest=$(docker buildx imagetools inspect "$image:sha-$GITHUB_SHA" --format '{{.Manifest.Digest}}')
+            latest=$(docker buildx imagetools inspect "$image:latest" --format '{{.Manifest.Digest}}')
+            if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ || "$latest" != "$digest" ]]; then
+              echo "$service: latest does not match the published commit" >&2
+              exit 1
+            fi
+            digests+=("$digest")
+          done
+
+          for index in "${!services[@]}"; do
+            deploy_service "${services[$index]}" "${digests[$index]}"
+          done
