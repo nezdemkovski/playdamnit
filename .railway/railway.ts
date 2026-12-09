@@ -56,6 +56,7 @@ http {
 NGINX
 exec nginx -c /tmp/playdamnit-nginx.conf -g "daemon off;"'`;
 
+// The Railway config workflow applies this production project after review.
 export default defineRailway((ctx) => {
   const data = volume("postgres-data", { region, sizeMB: 30_720 });
   const postgresPitr = bucket("Postgres-PITR", { region: "ams" });
