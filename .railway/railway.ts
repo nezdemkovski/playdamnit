@@ -70,7 +70,12 @@ export default defineRailway((ctx) => {
       NODE_ENV: "production",
       PORT: "3030",
       POSTGRES_URL: postgresUrl,
-      BETTER_AUTH_SECRET: ctx.shared.PILOT_AUTH_SECRET,
+      BETTER_AUTH_SECRET: ctx.shared.BETTER_AUTH_SECRET,
+      RESEND_API_KEY: ctx.shared.RESEND_API_KEY,
+      LINEAR_API_KEY: ctx.shared.LINEAR_API_KEY,
+      STEAM_API_KEY: ctx.shared.STEAM_API_KEY,
+      SENTRY_DSN: ctx.shared.SENTRY_DSN_API,
+      IGDB_WEBHOOK_SECRET: ctx.shared.IGDB_WEBHOOK_SECRET,
       BETTER_AUTH_URL: origin,
       TRUSTED_ORIGINS: origin,
     },
@@ -95,6 +100,8 @@ export default defineRailway((ctx) => {
       POSTGRES_URL: postgresUrl,
       TWITCH_CLIENT_ID: ctx.shared.PILOT_TWITCH_CLIENT_ID,
       TWITCH_CLIENT_SECRET: ctx.shared.PILOT_TWITCH_CLIENT_SECRET,
+      SENTRY_DSN: ctx.shared.SENTRY_DSN_LIBRARIAN,
+      IGDB_WEBHOOK_SECRET: ctx.shared.IGDB_WEBHOOK_SECRET,
     },
   });
 
