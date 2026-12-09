@@ -75,10 +75,6 @@ export default defineRailway((ctx) => {
     },
   });
 
-  // Both applications use the same URL-safe Postgres password as the homelab.
-  const postgresUrl =
-    "postgresql://playdamnit:${{shared.DB_PASSWORD}}@postgres.railway.internal:5432/playdamnit";
-
   const api = service("api", {
     source: image("ghcr.io/nezdemkovski/playdamnit-api:latest", followTag),
     replicas,
@@ -86,7 +82,7 @@ export default defineRailway((ctx) => {
     env: {
       NODE_ENV: "production",
       PORT: "3030",
-      POSTGRES_URL: postgresUrl,
+      POSTGRES_URL: postgres.env.DATABASE_URL,
       BETTER_AUTH_SECRET: ctx.shared.BETTER_AUTH_SECRET,
       RESEND_API_KEY: ctx.shared.RESEND_API_KEY,
       LINEAR_API_KEY: ctx.shared.LINEAR_API_KEY,
@@ -114,7 +110,7 @@ export default defineRailway((ctx) => {
     replicas,
     env: {
       NODE_ENV: "production",
-      POSTGRES_URL: postgresUrl,
+      POSTGRES_URL: postgres.env.DATABASE_URL,
       TWITCH_CLIENT_ID: ctx.shared.TWITCH_CLIENT_ID,
       TWITCH_CLIENT_SECRET: ctx.shared.TWITCH_CLIENT_SECRET,
       SENTRY_DSN: ctx.shared.SENTRY_DSN_LIBRARIAN,
